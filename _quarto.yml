@@ -1,25 +1,51 @@
 project:
   type: book
+  output-dir: docs
 
 book:
-  title: "RCode_and_data"
-  author: "Norah Jones"
-  date: "07/12/2026"
+  title: "Flight capacity partially moderates the area effect on bird phylogenetic community structure on anthropogenic islands"
+  author:
+    - name: Ivana Cardoso
+      orcid: 0000-0003-2662-6426
+      email: ivanawaters@gmail.com
+    - name: Rayssa T. Amarante
+      orcid: 0009-0002-4837-6202
+    - name: Carlos A. Peres
+      orcid: 0000-0002-1588-8765
+    - name: Igor Luis Kaefer
+      orcid: 0000-0001-6515-0278
+    - name: Anderson S. Bueno
+      orcid: 0001-7416-6626
+  date: "12/07/2026"
   chapters:
     - index.qmd
-    - intro.qmd
-    - summary.qmd
-    - references.qmd
+    - data.qmd
+    - phylo_structure.qmd
+    - flight_capacity.qmd
+    - functional_structure.qmd
+    - glm_phylogenetic.qmd
+    - glm_functional.qmd
+    - phylo_signal.qmd
 
 bibliography: references.bib
 
 format:
   html:
-    theme:
-      - cosmo
-      - brand
-  pdf:
-    documentclass: scrreprt
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-overflow: wrap
+    
+execute:
+  # The null-model simulations (1000 trees x 1000 randomisations x 13 studies) are far too slow
+  # to run every time the site is built, and the data are not inside this folder.
+  # Code is displayed but NOT executed. Change to `true` (or add `#| eval: true`
+  # to a chunk) only for the light chapters, once the data paths are fixed.
+  eval: false
+  echo: true
+  warning: false
+  message: false
 
 editor: visual
 

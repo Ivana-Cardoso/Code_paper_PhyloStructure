@@ -1,0 +1,1283 @@
+# Functional structure
+
+This chapter calculates the functional sesMPD and sesMNTD (sesFMPD and sesFMNTD) of each island, using Kipp's distance as the functional trait. The procedure and the regional null model are the same as the ones used for the phylogenetic metrics, but the 1000 trees are replaced by **one** functional distance matrix, where the distance between two species is |Kipp~i~ − Kipp~j~|. The code is shown first for Amarante et al. (2026) and then repeated for the other studies.
+
+Only presence/absence is used (`abundance.weighted = FALSE`), as in the phylogenetic metrics. The results are saved as `.csv` files at the end of the chapter, and are read from there by the island-level models.
+
+::: {.callout-warning}
+## Long computation
+The regional null model (1000 randomisations) is repeated for each of the 13 studies. Code is shown but not executed when the book is rendered.
+:::
+
+::: {.callout-note}
+## Required from previous chapters
+`Amarante_comm`, `Amarante_traits` and the equivalent objects of the other studies, created in the chapter *Flight capacity*.
+:::
+
+## Loading packages
+```{r}
+library(dplyr)
+library(picante)
+library(spacodiR)
+library(metricTester)
+library(ape)
+```
+
+## Amarante et al. 2026
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- Amarante_comm
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Amarante_traits$kipps.distance[match(colnames(comm_func), Amarante_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+# The same regional null model (Miller et al.) used for the phylogenetic metrics.
+# oldRegionalNull requires a tree argument, so a UPGMA dendrogram built from the Kipp's distances
+# is given to it, only to provide the species names.
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Amarante2026 <- fmpd_mean
+sesFMNTD_Amarante2026 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Aurélio-Silva et al. 2016
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Aurelio_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Aurelio_traits$kipps.distance[match(colnames(comm_func), Aurelio_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Aurelio2016 <- fmpd_mean
+sesFMNTD_Aurelio2016 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Bueno et al. 2018
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Bueno18_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Bueno18_traits$kipps.distance[match(colnames(comm_func), Bueno18_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Bueno2018 <- fmpd_mean
+sesFMNTD_Bueno2018 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Bueno & Peres 2020
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Bueno20_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Bueno20_traits$kipps.distance[match(colnames(comm_func), Bueno20_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Bueno2020 <- fmpd_mean
+sesFMNTD_Bueno2020 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Claessens 2002
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Claessens_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Claessens_traits$kipps.distance[match(colnames(comm_func), Claessens_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Claessens2002 <- fmpd_mean
+sesFMNTD_Claessens2002 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Feeley 2003
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Feeley_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Feeley_traits$kipps.distance[match(colnames(comm_func), Feeley_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Feeley2003 <- fmpd_mean
+sesFMNTD_Feeley2003 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Henriques et al. 2021
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Henriques_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Henriques_traits$kipps.distance[match(colnames(comm_func), Henriques_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Henriques2021 <- fmpd_mean
+sesFMNTD_Henriques2021 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Irving et al. 2018
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Irving_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Irving_traits$kipps.distance[match(colnames(comm_func), Irving_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Irving2018 <- fmpd_mean
+sesFMNTD_Irving2018 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Luypaert et al. 2022
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Luypaert_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Luypaert_traits$kipps.distance[match(colnames(comm_func), Luypaert_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Luypaert2022 <- fmpd_mean
+sesFMNTD_Luypaert2022 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Moore et al. 2008
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Moore_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Moore_traits$kipps.distance[match(colnames(comm_func), Moore_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Moore2008 <- fmpd_mean
+sesFMNTD_Moore2008 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Nasruddin-Roshidi et al. 2021
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Nasruddin_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Nasruddin_traits$kipps.distance[match(colnames(comm_func), Nasruddin_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Nasruddin2021 <- fmpd_mean
+sesFMNTD_Nasruddin2021 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Wang et al. 2012
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Wang_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Wang_traits$kipps.distance[match(colnames(comm_func), Wang_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Wang2012 <- fmpd_mean
+sesFMNTD_Wang2012 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Yong et al. 2011
+### Community matrix and functional distances {.unnumbered .unlisted}
+
+```{r}
+# Community matrix (sites in the rows) and Kipp's distance of each species
+comm_func <- as.data.frame(Yong_comm)
+rownames(comm_func) <- comm_func$site
+comm_func <- comm_func[,-1]
+
+kipp_sp <- Yong_traits$kipps.distance[match(colnames(comm_func), Yong_traits$species)]
+names(kipp_sp) <- colnames(comm_func)
+
+# Species without Kipp's distance cannot enter the functional metrics, so they are removed
+colnames(comm_func)[is.na(kipp_sp)]
+comm_func <- comm_func[, !is.na(kipp_sp)]
+kipp_sp <- kipp_sp[!is.na(kipp_sp)]
+
+# Functional distance matrix
+fdist <- dist(kipp_sp)
+fdist_m <- as.matrix(fdist)
+```
+
+### Observed functional MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating functional mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island
+fmpd <- mpd(comm_func, fdist_m)
+fmntd <- mntd(comm_func, fdist_m)
+
+# Sites with less than two species have undefined MPD and MNTD, so they are excluded
+keep <- rowSums(comm_func > 0) >= 2
+rownames(comm_func)[!keep]
+
+fmpd_mean <- data.frame(fmpd = fmpd[keep], row.names = rownames(comm_func)[keep])
+fmntd_mean <- data.frame(fmntd = fmntd[keep], row.names = rownames(comm_func)[keep])
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+fun_tree <- ape::as.phylo(hclust(fdist, method = "average"))
+abundance_vector = metricTester::abundanceVector(comm_func)
+checkCDM(comm_func)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_func,
+                                                   tree = fun_tree,
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_func)
+}
+```
+
+### Expected values and standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected functional MPD and MNTD (one value per null community)
+expFMPD <- sapply(null_model, function(x) mpd(x, fdist_m))
+expFMNTD <- sapply(null_model, function(x) mntd(x, fdist_m))
+
+fmpd_mean$expFMPD <- rowMeans(expFMPD, na.rm = TRUE)[keep]
+fmpd_mean$expFMPD_sd <- apply(expFMPD, 1, sd, na.rm = TRUE)[keep]
+
+fmntd_mean$expFMNTD <- rowMeans(expFMNTD, na.rm = TRUE)[keep]
+fmntd_mean$expFMNTD_sd <- apply(expFMNTD, 1, sd, na.rm = TRUE)[keep]
+
+# Calculate standardized effect size of functional MPD and MNTD - sesFMPD and sesFMNTD
+fmpd_mean$sesFMPD <- (fmpd_mean$fmpd - fmpd_mean$expFMPD) / fmpd_mean$expFMPD_sd
+fmntd_mean$sesFMNTD <- (fmntd_mean$fmntd - fmntd_mean$expFMNTD) / fmntd_mean$expFMNTD_sd
+
+str(fmpd_mean)
+str(fmntd_mean)
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesFMPD_Yong2011 <- fmpd_mean
+sesFMNTD_Yong2011 <- fmntd_mean
+rm(comm_func, kipp_sp, fdist, fdist_m, fmpd, fmntd, keep, fmpd_mean, fmntd_mean, fun_tree,
+   abundance_vector, null_model, expFMPD, expFMNTD)
+gc()
+```
+
+## Combining the results of all studies
+```{r}
+sesFMPD_list <- list(
+  Amarante_2026 = sesFMPD_Amarante2026,
+  Aurelio_2016 = sesFMPD_Aurelio2016,
+  Bueno_2018 = sesFMPD_Bueno2018,
+  Bueno_2020 = sesFMPD_Bueno2020,
+  Claessens_2002 = sesFMPD_Claessens2002,
+  Feeley_2003 = sesFMPD_Feeley2003,
+  Henriques_2021 = sesFMPD_Henriques2021,
+  Irving_2018 = sesFMPD_Irving2018,
+  Luypaert_2022 = sesFMPD_Luypaert2022,
+  Moore_2008 = sesFMPD_Moore2008,
+  Nasruddin_Roshidi_2021 = sesFMPD_Nasruddin2021,
+  Wang_2012 = sesFMPD_Wang2012,
+  Yong_2011 = sesFMPD_Yong2011
+)
+
+sesfmpd_general <- bind_rows(lapply(names(sesFMPD_list), function(id) {
+  df <- sesFMPD_list[[id]]
+  df$site <- rownames(df)
+  df$datasetID <- id
+  df[, c("datasetID", "site", "fmpd", "expFMPD", "expFMPD_sd", "sesFMPD")]
+}))
+rownames(sesfmpd_general) <- NULL
+
+sesFMNTD_list <- list(
+  Amarante_2026 = sesFMNTD_Amarante2026,
+  Aurelio_2016 = sesFMNTD_Aurelio2016,
+  Bueno_2018 = sesFMNTD_Bueno2018,
+  Bueno_2020 = sesFMNTD_Bueno2020,
+  Claessens_2002 = sesFMNTD_Claessens2002,
+  Feeley_2003 = sesFMNTD_Feeley2003,
+  Henriques_2021 = sesFMNTD_Henriques2021,
+  Irving_2018 = sesFMNTD_Irving2018,
+  Luypaert_2022 = sesFMNTD_Luypaert2022,
+  Moore_2008 = sesFMNTD_Moore2008,
+  Nasruddin_Roshidi_2021 = sesFMNTD_Nasruddin2021,
+  Wang_2012 = sesFMNTD_Wang2012,
+  Yong_2011 = sesFMNTD_Yong2011
+)
+
+sesfmntd_general <- bind_rows(lapply(names(sesFMNTD_list), function(id) {
+  df <- sesFMNTD_list[[id]]
+  df$site <- rownames(df)
+  df$datasetID <- id
+  df[, c("datasetID", "site", "fmntd", "expFMNTD", "expFMNTD_sd", "sesFMNTD")]
+}))
+rownames(sesfmntd_general) <- NULL
+
+str(sesfmpd_general)
+str(sesfmntd_general)
+
+# The site names are the same as in mean_kipp_islands_studies.csv (both come from the section 3 data),
+# so these tables can be joined to mean_kipp by datasetID and site in section 4
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+write.csv(sesfmpd_general, "sesfmpd_general.csv", row.names = FALSE)
+write.csv(sesfmntd_general, "sesfmntd_general.csv", row.names = FALSE)
+```

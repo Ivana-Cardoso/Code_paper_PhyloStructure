@@ -1,0 +1,2537 @@
+# Phylogenetic structure
+
+This chapter calculates the standardised effect sizes of the phylogenetic mean pairwise distance (sesMPD) and of the mean nearest taxon distance (sesMNTD) of each island, for the 13 studies. MPD and MNTD are calculated together, so `cophenetic()` is computed only once per tree. To account for phylogenetic uncertainty, all metrics are calculated across 1000 VertLife trees (Hackett backbone) and then averaged.
+
+The procedure is shown step by step for Amarante et al. (2026) (Balbina Reservoir) and then repeated, with the same code, for the other 12 studies. The results of all studies are combined at the end of the chapter and saved as `.csv` files.
+
+::: callout-warning
+## Long computation
+
+The regional null model (1000 randomisations) and the expected MPD/MNTD calculations (1000 null communities × 1000 trees) take a long time and a lot of memory, and they are repeated for each study. For this reason the code is shown but **not executed** when the site is rendered (see `execute: eval: false` in `_quarto.yml`).
+:::
+
+::: callout-note
+## Required from previous chapters
+
+The `comm_*` and `env_*` objects of each study, created in the chapter *Data management* (including `comm_Amarante2026` and `env_Amarante2026`).
+:::
+
+## Loading packages
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(performance)
+library(picante)
+library(spacodiR)
+library(metricTester)
+library(ape)
+library(foreach)
+library(doParallel)
+```
+
+## Amarante et al. (2026): Balbina Reservoir
+
+### Import data and phylogenetic trees {.unnumbered .unlisted}
+
+```{r}
+# Import data
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data")
+Amarante2026_trees <- ape::read.nexus(unzip("Amarante_trees_vertlife_hackett.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Fix the species names that are different between the community data (comm) and the trees. Trees follow VertLife nomenclature, but community data follows the Comite Brasileiro de Registros Ornitologicos (CBRO), 2021.
+setdiff(colnames(comm_Amarante2026[3:91]), Amarante2026_trees[[13]]$tip.label)
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Maschalethraupis_surinamus"] <- "Tachyphonus_surinamus"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Tamatia_tamatia"] <- "Bucco_tamatia"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Troglodytes_musculus"] <- "Troglodytes_aedon"
+setdiff(colnames(comm_Amarante2026), Amarante2026_trees[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating phylogenetic mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island using 1000 trees
+# (cophenetic is calculated only once per tree and used for both metrics)
+pd_obs <- lapply(Amarante2026_trees, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_Amarante2026[,c(3:91)], d), mntd = mntd(comm_Amarante2026[,c(3:91)], d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- comm_Amarante2026$forestRemnantID
+mpd_df = mpd_df[-9,] # One site (Formiga) has 0 MPD because only one species were captured there. So, I will have to exclude
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- comm_Amarante2026$forestRemnantID
+mntd_df = mntd_df[-9,] # Formiga has only one species, so its MNTD is not defined either. Excluded, as for MPD
+
+# Calculate mean MPD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_Amarante2026$area.ha[-9]
+colnames(mpd_mean)[1] = "mpd"
+
+# Calculate mean MNTD for each island
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_Amarante2026$area.ha[-9]
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.1074; p =0.04027; z = -4.638
+
+check_model(mod)
+check_normality(mod) # residuals are normal
+check_heteroscedasticity(mod) # error variance is homocedastic
+check_autocorrelation(mod) # residuals are independent and not autocorrelated
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.4132; p =0.00006; z = -19.700
+
+check_model(mod_mntd)
+check_normality(mod_mntd) # residuals are not normal
+check_heteroscedasticity(mod_mntd) # error variance is not homocedastic
+check_autocorrelation(mod_mntd) #residuals are independent and not autocorrelated
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+We used the regional null model proposed by [Miller et al.](http://onlinelibrary.wiley.com/doi/10.1111/ecog.02070/abstract). It simulates neutral dispersal of individuals into plots by sampling from a regional pool that is unaffected by local dynamics.
+
+::: {.callout-tip collapse="true"}
+## Installing metricTester
+
+The `metricTester` package is no longer available on CRAN. To install it, the `spacodiR` package (also not on CRAN) had to be downloaded first. In addition, an older version of `geiger` that includes the `rescale` function was needed, because `metricTester` calls it during installation.
+
+More information about the functions and arguments:
+
+- <http://cran.nexr.com/web/packages/metricTester/metricTester.pdf>
+- <http://www.ecography.org/sites/ecography.org/files/appendix/ecog-02070.pdf>
+:::
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_Amarante2026[,c(3:91)])
+checkCDM(comm_Amarante2026[,c(3:91)])
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_Amarante2026[,c(3:91)],
+                                                   tree = Amarante2026_trees[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_Amarante2026[,c(3:91)])
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+The expected values are calculated in parallel, using all cores but one.
+
+```{r}
+# Set the number of computational cores to be used
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+# Calculate expMPD and expMNTD (cophenetic is calculated only once per tree and used for both metrics)
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(Amarante2026_trees, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+```
+
+```{r}
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+# Replace 1:x with the length of expMPD
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expPD into one data.frame to be able to calculate mean expPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean[-c(9)]
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd[-9]
+remove(expMPD_mean)
+remove(expMPD_sd)
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD)
+gc()
+```
+
+```{r}
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean[-c(9)]
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd[-9]
+remove(expMNTD_mean)
+remove(expMNTD_sd)
+```
+
+### Standardised effect size of MPD (sesMPD) {.unnumbered .unlisted}
+
+```{r}
+sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+mpd_mean$sesMPD <- sesMPD
+
+str(mpd_mean)
+
+sesMPD_Amarante2026 <- mpd_mean # saved to be combined with the other studies in section 2.5
+```
+
+### Standardised effect size of MNTD (sesMNTD) {.unnumbered .unlisted}
+
+```{r}
+sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+mntd_mean$sesMNTD <- sesMNTD
+
+str(mntd_mean)
+
+sesMNTD_Amarante2026 <- mntd_mean # saved to be combined with the other studies in section 2.5
+```
+
+From here on, the code is the same as the one used for Amarante et al. (2026), repeated for each of the other 12 studies. Objects are removed at the end of each block because `null_model` and `expMPD` are very large.
+
+## Aurelio-Silva et al. 2016 – Balbina Reservoir
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Aurelio-Silva2016")
+
+# Import data
+comm_islands <- as.data.frame(`comm_Aurelio-Silva2016`)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(`env_Aurelio-Silva2016`)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+names(comm_islands)[names(comm_islands) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+names(comm_islands)[names(comm_islands) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_islands)[names(comm_islands) == "Myrmelastes_leucostigma"] <- "Schistocichla_leucostigma"
+names(comm_islands)[names(comm_islands) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+names(comm_islands)[names(comm_islands) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.1794; p=0.0159; z=10.522
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.132; p=0.03525; z=-5.721
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.1738; z=0.5711; p=0.01754
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=-0.01201; z=0.1212; p=0.4135
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Aurelio2016 <- mpd_mean
+sesMNTD_Aurelio2016 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Bueno et al. 2018 – Tucuruí Hydroelectric Reservoir
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Bueno_2018")
+
+# Import data
+comm_islands <- as.data.frame(comm_Bueno2018)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Bueno2018)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Cercomacroides_nigrescens"] <- "Cercomacra_nigrescens"
+names(comm_islands)[names(comm_islands) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+names(comm_islands)[names(comm_islands) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+names(comm_islands)[names(comm_islands) == "Pheugopedius_genibarbis"] <- "Thryothorus_genibarbis"
+names(comm_islands)[names(comm_islands) == "Cercomacroides_laeta"] <- "Cercomacra_laeta"
+names(comm_islands)[names(comm_islands) == "Isleria_hauxwelli"] <- "Myrmotherula_hauxwelli"
+names(comm_islands)[names(comm_islands) == "Nystactes_tamatia"] <- "Bucco_tamatia"
+names(comm_islands)[names(comm_islands) == "Rupornis_magnirostris"] <- "Buteo_magnirostris"
+names(comm_islands)[names(comm_islands) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+names(comm_islands)[names(comm_islands) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+names(comm_islands)[names(comm_islands) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_islands)[names(comm_islands) == "Psittacara_leucophthalmus"] <- "Aratinga_leucophthalma"
+names(comm_islands)[names(comm_islands) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+names(comm_islands)[names(comm_islands) == "Ceratopipra_rubrocapilla"] <- "Pipra_rubrocapilla"
+names(comm_islands)[names(comm_islands) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+names(comm_islands)[names(comm_islands) == "Philohydor_lictor"] <- "Pitangus_lictor"
+names(comm_islands)[names(comm_islands) == "Tunchiornis_ochraceiceps"] <- "Hylophilus_ochraceiceps"
+names(comm_islands)[names(comm_islands) == "Islerothraupis_luctuosa"] <- "Tachyphonus_luctuosus"
+names(comm_islands)[names(comm_islands) == "Pachysylvia_hypoxantha"] <- "Hylophilus_hypoxanthus"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.128; p=0.0184; z=3.724
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd)
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.06368; z=0.2685; p=0.0747
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=-0.02094; z=-0.09369; p=0.5988
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Bueno2018 <- mpd_mean
+sesMNTD_Bueno2018 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Bueno & Peres 2020
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Bueno2020")
+
+# Import data
+comm_islands <- as.data.frame(comm_Bueno2020)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Bueno2020)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+names(comm_islands)[names(comm_islands) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+names(comm_islands)[names(comm_islands) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+names(comm_islands)[names(comm_islands) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+names(comm_islands)[names(comm_islands) == "Maschalethraupis_surinama"] <- "Tachyphonus_surinamus"
+names(comm_islands)[names(comm_islands) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_islands)[names(comm_islands) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+names(comm_islands)[names(comm_islands) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+names(comm_islands)[names(comm_islands) == "Nystactes_tamatia"] <- "Bucco_tamatia"
+names(comm_islands)[names(comm_islands) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+names(comm_islands)[names(comm_islands) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+names(comm_islands)[names(comm_islands) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+names(comm_islands)[names(comm_islands) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+names(comm_islands)[names(comm_islands) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+names(comm_islands)[names(comm_islands) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=-0.02283; p=0.5969; z=-2.054
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.23; p=0.002785; z=-16.668
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.001707; z=-0.2266; p=0.312
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=0.02707; z=-0.2582; p=0.179
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Bueno2020 <- mpd_mean
+sesMNTD_Bueno2020 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Claessens 2002 – Petit Saut, French Guiana
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Claessens2002")
+
+# Import data
+comm_islands <- as.data.frame(comm_Claessens2002)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Claessens2002)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+names(comm_islands)[names(comm_islands) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+names(comm_islands)[names(comm_islands) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+names(comm_islands)[names(comm_islands) == "Maschalethraupis_surinama"] <- "Tachyphonus_surinamus"
+names(comm_islands)[names(comm_islands) == "Myiothlypis_mesoleuca"] <- "Phaeothlypis_rivularis"
+names(comm_islands)[names(comm_islands) == "Myrmelastes_leucostigma"] <- "Schistocichla_leucostigma"
+names(comm_islands)[names(comm_islands) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+names(comm_islands)[names(comm_islands) == "Pachysylvia_muscicapina"] <- "Hylophilus_muscicapinus"
+names(comm_islands)[names(comm_islands) == "Pseudastur_albicollis"] <- "Leucopternis_albicollis"
+names(comm_islands)[names(comm_islands) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_islands)[names(comm_islands) == "Schiffornis_olivacea"] <- "Schiffornis_turdina"
+names(comm_islands)[names(comm_islands) == "Tunchiornis_luteifrons"] <- "Hylophilus_ochraceiceps"
+names(comm_islands)[names(comm_islands) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=-0.07607; p=0.9208; z=-0.3031
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.3796; p=0.008562; z=-11.008
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=-0.07088; z=-0.08102; p=0.791
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=-0.1013; z=-0.6352; p=0.13234
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Claessens2002 <- mpd_mean
+sesMNTD_Claessens2002 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Feeley 2003 – Guri Reservoir, Venezuela
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Feeley2003")
+
+# Import data
+comm_islands <- as.data.frame(comm_Feeley2003)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Feeley2003)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+names(comm_islands)[names(comm_islands) == "Basileuterus_auricapilla"] <- "Basileuterus_culicivorus"
+names(comm_islands)[names(comm_islands) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+names(comm_islands)[names(comm_islands) == "Eupsittula_pertinax"] <- "Aratinga_pertinax"
+names(comm_islands)[names(comm_islands) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+names(comm_islands)[names(comm_islands) == "Antrostomus_rufus"] <- "Caprimulgus_rufus"
+names(comm_islands)[names(comm_islands) == "Ardea_alba"] <- "Casmerodius_albus"
+names(comm_islands)[names(comm_islands) == "Cantorchilus_leucotis"] <- "Thryothorus_leucotis"
+names(comm_islands)[names(comm_islands) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.3292; p=0.1736; z=-3.930
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.0945; p=0.05793; z=-14.702
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.02968; z=-0.2864; p=0.1843
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=0.001923; z=-0.2649; p=0.3137
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Feeley2003 <- mpd_mean
+sesMNTD_Feeley2003 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Henriques et al. 2021 – Tucuruí Reservoir
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Henriques2021")
+
+# Import data
+comm_islands <- as.data.frame(comm_Henriques2021)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Henriques2021)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Willisornis_vidua"] <- "Willisornis_poecilinotus"
+names(comm_islands)[names(comm_islands) == "Cercomacroides_laeta"] <- "Cercomacra_laeta"
+names(comm_islands)[names(comm_islands) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+names(comm_islands)[names(comm_islands) == "Isleria_hauxwelli"] <- "Myrmotherula_hauxwelli"
+names(comm_islands)[names(comm_islands) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_islands)[names(comm_islands) == "Xiphorhynchus_guttatoides"] <- "Xiphorhynchus_guttatus"
+names(comm_islands)[names(comm_islands) == "Automolus_paraensis"] <- "Automolus_infuscatus"
+names(comm_islands)[names(comm_islands) == "Ceratopipra_rubrocapilla"] <- "Pipra_rubrocapilla"
+names(comm_islands)[names(comm_islands) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+names(comm_islands)[names(comm_islands) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+names(comm_islands)[names(comm_islands) == "Tunchiornis_ochraceiceps"] <- "Hylophilus_ochraceiceps"
+names(comm_islands)[names(comm_islands) == "Pheugopedius_genibarbis"] <- "Thryothorus_genibarbis"
+names(comm_islands)[names(comm_islands) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+names(comm_islands)[names(comm_islands) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+names(comm_islands)[names(comm_islands) == "Lepidocolaptes_fuscicapillus"] <- "Lepidocolaptes_albolineatus"
+names(comm_islands)[names(comm_islands) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+names(comm_islands)[names(comm_islands) == "Myiothlypis_flaveola"] <- "Basileuterus_flaveolus"
+names(comm_islands)[names(comm_islands) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+names(comm_islands)[names(comm_islands) == "Cantorchilus_leucotis"] <- "Thryothorus_leucotis"
+names(comm_islands)[names(comm_islands) == "Cercomacroides_nigrescens"] <- "Cercomacra_nigrescens"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.04376; p=0.201; z=3.997
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr = 0.09369; p=0.1163; z= -5.272
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=-0.001865; z=0.2127; p=0.340
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) #ad-r = -0.06103, p=0.8836, z= 0.04593
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Henriques2021 <- mpd_mean
+sesMNTD_Henriques2021 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Irving et al. 2018 – Chiew Larn Reservoir, Peninsular Thailand (Khao Sok National Park)
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Irving2018")
+
+# Import data
+comm_islands <- as.data.frame(comm_Irving2018)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Irving2018)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Chalcoparia_singalensis"] <- "Anthreptes_singalensis"
+names(comm_islands)[names(comm_islands) == "Chloropsis_moluccensis"] <- "Chloropsis_cochinchinensis"
+names(comm_islands)[names(comm_islands) == "Cinnyris_jugularis"] <- "Nectarinia_jugularis"
+names(comm_islands)[names(comm_islands) == "Mixornis_gularis"] <- "Macronous_gularis"
+names(comm_islands)[names(comm_islands) == "Rubigula_flaviventris"] <- "Pycnonotus_melanicterus"
+names(comm_islands)[names(comm_islands) == "Zanclostomus_javanicus"] <- "Phaenicophaeus_javanicus"
+names(comm_islands)[names(comm_islands) == "Caloramphus_hayii"] <- "Calorhamphus_fuliginosus"
+names(comm_islands)[names(comm_islands) == "Cyanoderma_rufifrons"] <- "Stachyris_rufifrons"
+names(comm_islands)[names(comm_islands) == "Cyornis_sumatrensis"] <- "Cyornis_tickelliae"
+names(comm_islands)[names(comm_islands) == "Ixidia_erythropthalmos"] <- "Pycnonotus_erythropthalmos"
+names(comm_islands)[names(comm_islands) == "Micropternus_brachyurus"] <- "Celeus_brachyurus"
+names(comm_islands)[names(comm_islands) == "Pellorneum_tickelli"] <- "Trichastoma_tickelli"
+names(comm_islands)[names(comm_islands) == "Psilopogon_cyanotis"] <- "Megalaima_australis"
+names(comm_islands)[names(comm_islands) == "Terpsiphone_affinis"] <- "Terpsiphone_paradisi"
+names(comm_islands)[names(comm_islands) == "Psilopogon_chrysopogon"] <- "Megalaima_chrysopogon"
+names(comm_islands)[names(comm_islands) == "Kurochkinegramma_hypogrammica"] <- "Hypogramma_hypogrammicum"
+names(comm_islands)[names(comm_islands) == "Ixidia_cyaniventris"] <- "Pycnonotus_cyaniventris"
+names(comm_islands)[names(comm_islands) == "Rhyticeros_undulatus"] <- "Aceros_undulatus"
+names(comm_islands)[names(comm_islands) == "Zosterops_auriventer"] <- "Zosterops_palpebrosus"
+names(comm_islands)[names(comm_islands) == "Chrysocolaptes_guttacristatus"] <- "Chrysocolaptes_lucidus"
+names(comm_islands)[names(comm_islands) == "Hydrornis_irena"] <- "Pitta_guajana"
+names(comm_islands)[names(comm_islands) == "Psilopogon_mystacophanos"] <- "Megalaima_mystacophanos"
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.2102; p=0.0161; z=13.112
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) #adjr= 0.03219, p=0.2024, z= -3.459
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.03238; z=0.4689; p=0.2018
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=-0.004086; z=0.2397; p=0.3508
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Irving2018 <- mpd_mean
+sesMNTD_Irving2018 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Luypaert et al. 2022
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Luypaert2022")
+
+# Import data
+comm_islands <- as.data.frame(comm_Luypaert2022)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Luypaert2022)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+names(comm_islands)[names(comm_islands) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+names(comm_islands)[names(comm_islands) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_islands)[names(comm_islands) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+names(comm_islands)[names(comm_islands) == "Nystactes_tamatia"] <- "Bucco_tamatia"
+names(comm_islands)[names(comm_islands) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+names(comm_islands)[names(comm_islands) == "Pachysylvia_muscicapina"] <- "Hylophilus_muscicapinus"
+names(comm_islands)[names(comm_islands) == "Cercomacroides_laeta"] <- "Cercomacra_laeta"
+names(comm_islands)[names(comm_islands) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+names(comm_islands)[names(comm_islands) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+names(comm_islands)[names(comm_islands) == "Myrmelastes_leucostigma"] <- "Schistocichla_leucostigma"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.04408; p=0.04355; z=-4.703
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.3692; p=1.159e-08; z=-15.388
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.08929; z=-0.25753; p=0.00655
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=0.04962; z=-0.20375; p=0.03445
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Luypaert2022 <- mpd_mean
+sesMNTD_Luypaert2022 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Moore et al. 2008 – Panamanian lacustrine archipelago
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Moore2008")
+
+# Import data
+comm_islands <- as.data.frame(comm_Moore2008)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Moore2008)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+names(comm_islands)[names(comm_islands) == "Chlorestes_julie"] <- "Damophila_julie"
+names(comm_islands)[names(comm_islands) == "Chrysuronia_coeruleogularis"] <- "Lepidopyga_coeruleogularis"
+names(comm_islands)[names(comm_islands) == "Islerothraupis_luctuosa"] <- "Tachyphonus_luctuosus"
+names(comm_islands)[names(comm_islands) == "Leptotila_cassinii"] <- "Leptotila_cassini"
+names(comm_islands)[names(comm_islands) == "Momotus_subrufescens"] <- "Momotus_momota"
+names(comm_islands)[names(comm_islands) == "Polyerata_amabilis"] <- "Amazilia_amabilis"
+names(comm_islands)[names(comm_islands) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+names(comm_islands)[names(comm_islands) == "Ceratopipra_mentalis"] <- "Pipra_mentalis"
+names(comm_islands)[names(comm_islands) == "Pachysylvia_aurantiifrons"] <- "Hylophilus_aurantiifrons"
+names(comm_islands)[names(comm_islands) == "Pachysylvia_decurtata"] <- "Hylophilus_decurtatus"
+names(comm_islands)[names(comm_islands) == "Philohydor_lictor"] <- "Pitangus_lictor"
+names(comm_islands)[names(comm_islands) == "Cacicus_flavicrissus"] <- "Cacicus_cela"
+names(comm_islands)[names(comm_islands) == "Cantorchilus_leucotis"] <- "Thryothorus_leucotis"
+names(comm_islands)[names(comm_islands) == "Cantorchilus_modestus"] <- "Thryothorus_modestus"
+names(comm_islands)[names(comm_islands) == "Cantorchilus_nigricapillus"] <- "Thryothorus_nigricapillus"
+names(comm_islands)[names(comm_islands) == "Poliocrania_exsul"] <- "Myrmeciza_exsul"
+names(comm_islands)[names(comm_islands) == "Rhynchocyclus_aequinoctialis"] <- "Rhynchocyclus_olivaceus"
+names(comm_islands)[names(comm_islands) == "Schiffornis_veraepacis"] <- "Schiffornis_turdina"
+names(comm_islands)[names(comm_islands) == "Xenops_genibarbis"] <- "Xenops_minutus"
+names(comm_islands)[names(comm_islands) == "Cyanoloxia_cyanoides"] <- "Cyanocompsa_cyanoides"
+names(comm_islands)[names(comm_islands) == "Gymnopithys_bicolor"] <- "Gymnopithys_leucaspis"
+names(comm_islands)[names(comm_islands) == "Hylophilus_viridiflavus"] <- "Hylophilus_flavipes"
+names(comm_islands)[names(comm_islands) == "Notharchus_subtectus"] <- "Notharchus_tectus"
+names(comm_islands)[names(comm_islands) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+names(comm_islands)[names(comm_islands) == "Pheugopedius_fasciatoventris"] <- "Thryothorus_fasciatoventris"
+names(comm_islands)[names(comm_islands) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=-0.002889; p=0.346; z=2.751
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.1576; p=0.01889; z=-8.063
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=-0.008088; z=0.2086; p=0.3863
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=-0.02699 ; z=-0.09001; p=0.611
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Moore2008 <- mpd_mean
+sesMNTD_Moore2008 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Nasruddin-Roshidi et al. 2021 – Hulu Terengganu Hydroelectric powerplant, Peninsular Malaysia
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Nasruddin-Roshidi2021")
+
+# Import data
+comm_islands <- as.data.frame(`comm_Nasruddin-Roshidi2021`)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(`env_Nasruddin-Roshidi2021`)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Brachypodius_atriceps"] <- "Pycnonotus_atriceps"
+names(comm_islands)[names(comm_islands) == "Chalcoparia_singalensis"] <- "Anthreptes_singalensis"
+names(comm_islands)[names(comm_islands) == "Chloropsis_moluccensis"] <- "Chloropsis_cochinchinensis"
+names(comm_islands)[names(comm_islands) == "Cyanoderma_erythropterum"] <- "Stachyris_erythroptera"
+names(comm_islands)[names(comm_islands) == "Eurylaimus_harterti"] <- "Eurylaimus_javanicus"
+names(comm_islands)[names(comm_islands) == "Iole_charlottae"] <- "Iole_olivacea"
+names(comm_islands)[names(comm_islands) == "Ixidia_cyaniventris"] <- "Pycnonotus_cyaniventris"
+names(comm_islands)[names(comm_islands) == "Ixidia_erythropthalmos"] <- "Pycnonotus_erythropthalmos"
+names(comm_islands)[names(comm_islands) == "Kurochkinegramma_hypogrammica"] <- "Hypogramma_hypogrammicum"
+names(comm_islands)[names(comm_islands) == "Macronus_ptilosus"] <- "Macronous_ptilosus"
+names(comm_islands)[names(comm_islands) == "Mixornis_gularis"] <- "Macronous_gularis"
+names(comm_islands)[names(comm_islands) == "Psilopogon_haemacephalus"] <- "Megalaima_haemacephala"
+names(comm_islands)[names(comm_islands) == "Caprimulgus_jotaka"] <- "Caprimulgus_indicus"
+names(comm_islands)[names(comm_islands) == "Cyornis_sumatrensis"] <- "Cyornis_tickelliae"
+names(comm_islands)[names(comm_islands) == "Arachnothera_modesta"] <- "Arachnothera_affinis"
+names(comm_islands)[names(comm_islands) == "Euptilotus_eutilotus"] <- "Pycnonotus_eutilotus"
+names(comm_islands)[names(comm_islands) == "Pellorneum_bicolor"] <- "Trichastoma_bicolor"
+names(comm_islands)[names(comm_islands) == "Pellorneum_malaccense"] <- "Malacocincla_malaccensis"
+names(comm_islands)[names(comm_islands) == "Pellorneum_rostratum"] <- "Trichastoma_rostratum"
+names(comm_islands)[names(comm_islands) == "Psilopogon_duvaucelii"] <- "Megalaima_australis"
+names(comm_islands)[names(comm_islands) == "Aethopyga_temminckii"] <- "Aethopyga_mystacalis"
+names(comm_islands)[names(comm_islands) == "Chalcites_minutillus"] <- "Chrysococcyx_minutillus"
+names(comm_islands)[names(comm_islands) == "Terpsiphone_affinis"] <- "Terpsiphone_paradisi"
+names(comm_islands)[names(comm_islands) == "Zanclostomus_javanicus"] <- "Phaenicophaeus_javanicus"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.4409; p=0.0621; z=-14.558
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.8596; p=0.001662; z=-22.729
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.577; z=-1.8573; p=0.0291
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=0.8929; z=-2.2815; p=0.000835
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Nasruddin2021 <- mpd_mean
+sesMNTD_Nasruddin2021 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Wang et al. 2012 – Thousand Island Lake
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Wang2012")
+
+# Import data
+comm_islands <- as.data.frame(comm_Wang2012)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Wang2012)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Chloris_sinica"] <- "Carduelis_sinica"
+names(comm_islands)[names(comm_islands) == "Cyanoderma_ruficeps"] <- "Stachyris_ruficeps"
+names(comm_islands)[names(comm_islands) == "Emberiza_lathami"] <- "Melophus_lathami"
+names(comm_islands)[names(comm_islands) == "Gracupica_nigricollis"] <- "Sturnus_nigricollis"
+names(comm_islands)[names(comm_islands) == "Horornis_canturians"] <- "Cettia_diphone"
+names(comm_islands)[names(comm_islands) == "Horornis_fortipes"] <- "Cettia_fortipes"
+names(comm_islands)[names(comm_islands) == "Ianthocincla_cineracea"] <- "Garrulax_cineraceus"
+names(comm_islands)[names(comm_islands) == "Ixos_mcclellandii"] <- "Hypsipetes_mcclellandii"
+names(comm_islands)[names(comm_islands) == "Pardaliparus_venustulus"] <- "Parus_venustulus"
+names(comm_islands)[names(comm_islands) == "Passer_cinnamomeus"] <- "Passer_rutilans"
+names(comm_islands)[names(comm_islands) == "Phoenicurus_fuliginosus"] <- "Rhyacornis_fuliginosa"
+names(comm_islands)[names(comm_islands) == "Phylloscopus_castaniceps"] <- "Seicercus_castaniceps"
+names(comm_islands)[names(comm_islands) == "Picoides_canicapillus"] <- "Dendrocopos_canicapillus"
+names(comm_islands)[names(comm_islands) == "Pterorhinus_perspicillatus"] <- "Garrulax_perspicillatus"
+names(comm_islands)[names(comm_islands) == "Pterorhinus_sannio"] <- "Garrulax_sannio"
+names(comm_islands)[names(comm_islands) == "Spilopelia_chinensis"] <- "Stigmatopelia_chinensis"
+names(comm_islands)[names(comm_islands) == "Spinus_spinus"] <- "Carduelis_spinus"
+names(comm_islands)[names(comm_islands) == "Spodiopsar_cineraceus"] <- "Sturnus_cineraceus"
+names(comm_islands)[names(comm_islands) == "Spodiopsar_sericeus"] <- "Sturnus_sericeus"
+names(comm_islands)[names(comm_islands) == "Suthora_webbiana"] <- "Paradoxornis_webbianus"
+names(comm_islands)[names(comm_islands) == "Urocissa_erythroryncha"] <- "Urocissa_erythrorhyncha"
+names(comm_islands)[names(comm_islands) == "Zosterops_simplex"] <- "Zosterops_japonicus"
+names(comm_islands)[names(comm_islands) == "Locustella_luteoventris"] <- "Bradypterus_luteoventris"
+names(comm_islands)[names(comm_islands) == "Pterorhinus_pectoralis"] <- "Garrulax_pectoralis"
+names(comm_islands)[names(comm_islands) == "Caprimulgus_jotaka"] <- "Caprimulgus_indicus"
+names(comm_islands)[names(comm_islands) == "Psilopogon_virens"] <- "Megalaima_virens"
+names(comm_islands)[names(comm_islands) == "Staphida_castaniceps"] <- "Yuhina_castaniceps"
+names(comm_islands)[names(comm_islands) == "Hierococcyx_sparverioides"] <- "Cuculus_sparverioides"
+names(comm_islands)[names(comm_islands) == "Erythrogenys_erythrogenys"] <- "Pomatorhinus_erythrogenys"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.2634; p=0.0003019; z=5.752
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.5049; p=8.17e-08; z-6.4032
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.2208; z=0.4677; p=0.0009972
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=0.4077; z=-0.61467; p=.23e-06
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Wang2012 <- mpd_mean
+sesMNTD_Wang2012 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Yong et al. 2011 – Lake Kenyir, Peninsular Malaysia
+
+### Import data and trees {.unnumbered .unlisted}
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Yong2011")
+
+# Import data
+comm_islands <- as.data.frame(comm_Yong2011)
+rownames(comm_islands) <- comm_islands$forestRemnantID
+comm_islands <- comm_islands[,-c(1:2)]
+
+env_islands <- as.data.frame(env_Yong2011)
+rownames(env_islands) <- env_islands$forestRemnantID
+env_islands <- env_islands[,-c(1:2)]
+
+trees_islands <- ape::read.nexus(unzip("1000trees.zip", "output.nex"))
+```
+
+### Harmonising species names {.unnumbered .unlisted}
+
+```{r}
+# Check if the species names are the same between the community data and the trees
+colnames(comm_islands) <- gsub(" ", "_", colnames(comm_islands))
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+
+names(comm_islands)[names(comm_islands) == "Chalcoparia_singalensis"] <- "Anthreptes_singalensis"
+names(comm_islands)[names(comm_islands) == "Chloropsis_moluccensis"] <- "Chloropsis_cochinchinensis"
+names(comm_islands)[names(comm_islands) == "Cyanoderma_erythropterum"] <- "Stachyris_erythroptera"
+names(comm_islands)[names(comm_islands) == "Cyornis_sumatrensis"] <- "Cyornis_tickelliae"
+names(comm_islands)[names(comm_islands) == "Cyornis_umbratilis"] <- "Rhinomyias_umbratilis"
+names(comm_islands)[names(comm_islands) == "Iole_charlottae"] <- "Iole_olivacea"
+names(comm_islands)[names(comm_islands) == "Ixidia_erythropthalmos"] <- "Pycnonotus_erythropthalmos"
+names(comm_islands)[names(comm_islands) == "Kurochkinegramma_hypogrammica"] <- "Hypogramma_hypogrammicum"
+names(comm_islands)[names(comm_islands) == "Mixornis_gularis"] <- "Macronous_gularis"
+names(comm_islands)[names(comm_islands) == "Pellorneum_malaccense"] <- "Malacocincla_malaccensis"
+names(comm_islands)[names(comm_islands) == "Psilopogon_duvaucelii"] <- "Megalaima_australis"
+names(comm_islands)[names(comm_islands) == "Ramphiculus_jambu"] <- "Ptilinopus_jambu"
+names(comm_islands)[names(comm_islands) == "Terpsiphone_affinis"] <- "Terpsiphone_paradisi"
+names(comm_islands)[names(comm_islands) == "Zanclostomus_javanicus"] <- "Phaenicophaeus_javanicus"
+names(comm_islands)[names(comm_islands) == "Alophoixus_tephrogenys"] <- "Alophoixus_bres"
+names(comm_islands)[names(comm_islands) == "Ixidia_cyaniventris"] <- "Pycnonotus_cyaniventris"
+names(comm_islands)[names(comm_islands) == "Leptocoma_brasiliana"] <- "Nectarinia_sperata"
+names(comm_islands)[names(comm_islands) == "Macronus_ptilosus"] <- "Macronous_ptilosus"
+names(comm_islands)[names(comm_islands) == "Rhabdotorrhinus_corrugatus"] <- "Aceros_corrugatus"
+names(comm_islands)[names(comm_islands) == "Rhinortha_chlorophaea"] <- "Phaenicophaeus_chlorophaeus"
+names(comm_islands)[names(comm_islands) == "Brachypodius_atriceps"] <- "Pycnonotus_atriceps"
+names(comm_islands)[names(comm_islands) == "Hemixos_cinereus"] <- "Hemixos_flavala"
+names(comm_islands)[names(comm_islands) == "Meiglyptes_grammithorax"] <- "Meiglyptes_tristis"
+names(comm_islands)[names(comm_islands) == "Pellorneum_rostratum"] <- "Trichastoma_rostratum"
+names(comm_islands)[names(comm_islands) == "Zosterops_auriventer"] <- "Zosterops_palpebrosus"
+setdiff(colnames(comm_islands), trees_islands[[13]]$tip.label)
+```
+
+### Observed MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculating MPD and MNTD for each island using 1000 trees (cophenetic is calculated only once per tree)
+pd_obs <- lapply(trees_islands, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_islands, d), mntd = mntd(comm_islands, d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD (or MNTD) values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- rownames(comm_islands)
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- rownames(comm_islands)
+
+# Calculate mean MPD and MNTD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mpd_mean)[1] = "mpd"
+
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_islands$forestRemnantAreaInHectares
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.3047; p=0.1486; z=13.056
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.04989; p=0.324; z=-5.554
+```
+
+### Regional null model {.unnumbered .unlisted}
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_islands)
+
+checkCDM(comm_islands)
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_islands,
+                                                   tree = trees_islands[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_islands)
+}
+```
+
+### Expected MPD and MNTD {.unnumbered .unlisted}
+
+```{r}
+# Calculate expected MPD and MNTD (cophenetic is calculated only once per tree)
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(trees_islands, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expMPD into one data.frame to be able to calculate mean expMPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD, expMPD_mean, expMPD_sd)
+gc()
+
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+# Tranform expMNTD into one data.frame to be able to calculate mean expMNTD
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd
+```
+
+### Standardised effect sizes {.unnumbered .unlisted}
+
+```{r}
+# Calculate standardized effect size of MPD - sesMPD
+mpd_mean$sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+
+mod2 <- lm(mpd_mean$sesMPD ~ log10(mpd_mean$area))
+summary(mod2)  # adj-r2=0.2052; z=0.7792; p=0.205
+
+# Calculate standardized effect size of MNTD - sesMNTD
+mntd_mean$sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+
+mod2_mntd <- lm(mntd_mean$sesMNTD ~ log10(mntd_mean$area))
+summary(mod2_mntd) # adj-r2=-0.2393; z=0.0933; p=0.8613
+```
+
+### Save the results and free memory {.unnumbered .unlisted}
+
+```{r}
+# Save the result and free memory before the next study
+sesMPD_Yong2011 <- mpd_mean
+sesMNTD_Yong2011 <- mntd_mean
+rm(comm_islands, env_islands, trees_islands, pd_obs, mpds, mpd_df, mpd_mean, mod, mod2,
+   mntds, mntd_df, mntd_mean, mod_mntd, mod2_mntd,
+   abundance_vector, null_model, expMNTD, values_MNTD, expMNTD_mean, expMNTD_sd)
+gc()
+```
+
+## Combining the results of all studies
+
+### sesMPD {.unnumbered .unlisted}
+
+```{r}
+sesMPD_list <- list(
+  Amarante_2026 = sesMPD_Amarante2026,
+  Aurelio_2016 = sesMPD_Aurelio2016,
+  Bueno_2018 = sesMPD_Bueno2018,
+  Bueno_2020 = sesMPD_Bueno2020,
+  Claessens_2002 = sesMPD_Claessens2002,
+  Feeley_2003 = sesMPD_Feeley2003,
+  Henriques_2021 = sesMPD_Henriques2021,
+  Irving_2018 = sesMPD_Irving2018,
+  Luypaert_2022 = sesMPD_Luypaert2022,
+  Moore_2008 = sesMPD_Moore2008,
+  Nasruddin_Roshidi_2021 = sesMPD_Nasruddin2021,
+  Wang_2012 = sesMPD_Wang2012,
+  Yong_2011 = sesMPD_Yong2011
+)
+
+sesmpd_general <- bind_rows(lapply(names(sesMPD_list), function(id) {
+  df <- sesMPD_list[[id]]
+  df$site <- rownames(df)
+  df$datasetID <- id
+  df[, c("datasetID", "site", "mpd", "area", "expMPD", "expMPD_sd", "sesMPD")]
+}))
+rownames(sesmpd_general) <- NULL
+
+str(sesmpd_general)
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+write.csv(sesmpd_general, "sesmpd_general_new.csv", row.names = FALSE)
+```
+
+### sesMNTD {.unnumbered .unlisted}
+
+```{r}
+# Combining the sesMNTD of all studies (same structure as sesmpd_general)
+sesMNTD_list <- list(
+  Amarante_2026 = sesMNTD_Amarante2026,
+  Aurelio_2016 = sesMNTD_Aurelio2016,
+  Bueno_2018 = sesMNTD_Bueno2018,
+  Bueno_2020 = sesMNTD_Bueno2020,
+  Claessens_2002 = sesMNTD_Claessens2002,
+  Feeley_2003 = sesMNTD_Feeley2003,
+  Henriques_2021 = sesMNTD_Henriques2021,
+  Irving_2018 = sesMNTD_Irving2018,
+  Luypaert_2022 = sesMNTD_Luypaert2022,
+  Moore_2008 = sesMNTD_Moore2008,
+  Nasruddin_Roshidi_2021 = sesMNTD_Nasruddin2021,
+  Wang_2012 = sesMNTD_Wang2012,
+  Yong_2011 = sesMNTD_Yong2011
+)
+
+sesmntd_general <- bind_rows(lapply(names(sesMNTD_list), function(id) {
+  df <- sesMNTD_list[[id]]
+  df$site <- rownames(df)
+  df$datasetID <- id
+  df[, c("datasetID", "site", "mntd", "area", "expMNTD", "expMNTD_sd", "sesMNTD")]
+}))
+rownames(sesmntd_general) <- NULL
+
+str(sesmntd_general)
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+write.csv(sesmntd_general, "sesmntd_general.csv", row.names = FALSE)
+```

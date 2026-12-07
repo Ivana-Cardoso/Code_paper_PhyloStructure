@@ -1,0 +1,125 @@
+# Data management
+
+This chapter loads the packages and prepares the community and environmental data of all the studies used in the paper. Two sources are used:
+
+- **Bueno et al. (2026)**: forest islands of 12 studies. The files `sites_data.csv` and `species_records.csv` were downloaded from <https://github.com/buenoas/avian_SARs>. Only landscapes with an aquatic matrix are kept.
+- **Amarante et al. (2026)**: understorey birds sampled on the Balbina reservoir islands. The files `balbina_environmental_variables.csv` and `balbina_understory_birds_captures.csv` were downloaded from <https://doi.org/10.5281/zenodo.20185106>.
+
+## Loading packages
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(performance)
+library(ggplot2)
+library(interactions)
+library(ggpubr)
+library(picante)
+library(devtools)
+library(spacodiR)
+library(metricTester)
+library(purrr)
+library(lme4)
+library(foreach)
+library(doParallel)
+library(lmerTest)
+library(MuMIn)
+library(jtools)
+library(ape)
+library(phytools)
+library(patchwork)
+```
+
+## Preparing the workspace
+
+```{r}
+rm(list = ls()) # Clear all objects in memory
+gc() # Garbage collection to free memory
+options(scipen = 999) # Disable scientific notation
+```
+
+## Bueno et al. (2026): forest islands within an aquatic matrix
+
+```{r}
+# Import data
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno")
+sites_data <- read.csv("sites_data.csv")
+species_records <- read.csv("species_records.csv")
+```
+
+### Select islands with aquatic matrix {.unnumbered .unlisted}
+
+```{r}
+# Select only landscapes with aquatic matrix
+sites_data <- sites_data[sites_data$matrixType == "aquatic",]
+
+species_records <- species_records[species_records$datasetID %in%
+                                     sites_data$datasetID,]
+
+# Find out the names of the studies/reservoirs
+name_landscapes <- unique(sites_data$datasetID)
+```
+
+### Environmental data of each study {.unnumbered .unlisted}
+
+```{r}
+# Loop to create a table with environmental data for each study/reservoir
+for (name in name_landscapes) {
+  filtered_table <- sites_data[sites_data$datasetID == name, ]
+  assign(paste0("env_", name), filtered_table)
+}
+remove(filtered_table)
+```
+
+### Community data of each study {.unnumbered .unlisted}
+
+```{r}
+# Loop to create a table with species by site for each study/reservoir
+for (name in name_landscapes) {
+  filtered_table <- species_records %>%
+    filter(datasetID == name) %>%
+    mutate(presence = 1) %>%
+    distinct(datasetID, forestRemnantID, species, .keep_all = TRUE)
+
+  table_wide <- filtered_table %>%
+    pivot_wider(id_cols = c(datasetID, forestRemnantID),
+                names_from = species,
+                values_from = presence,
+                values_fill = list(presence = 0))
+
+  assign(paste0("comm_", name), table_wide)
+}
+```
+
+## Amarante et al. (2026): Balbina Reservoir
+
+```{r}
+# Import data
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data")
+env_Amarante2026 <- read.csv("Amarante_environmental_variables.csv", row.names = 1)
+comm_data <- read.csv("Amarante_understory_birds_captures.csv")
+```
+
+### Cleaning the capture data {.unnumbered .unlisted}
+
+```{r}
+# Removing recaptured birds
+comm_data$ocorrency = 1
+data_subset <- subset(comm_data, status != "Recapture")
+
+# Removing data from Continuous Forest sites, because they will not be used in this study
+data_subset <- subset(data_subset, !(site %in% c("CF_Grid_NS2", "CF_Grid_NS3", "CF_Loreno", "CF_Tucumari", "CF_Waba")))
+env_Amarante2026 <- env_Amarante2026[-c(7:11),]
+```
+
+### Community matrix {.unnumbered .unlisted}
+```{r}
+# Creating a community data matrix
+comm_Amarante2026 <- as.data.frame(tapply(data_subset$ocorrency,
+                                          list(data_subset$site, data_subset$species),
+                                          FUN = sum))
+comm_Amarante2026[is.na(comm_Amarante2026)] = 0
+comm_Amarante2026$forestRemnantID <- rownames(comm_Amarante2026)
+comm_Amarante2026$datasetID <- "Amarante2026"
+comm_Amarante2026 <- comm_Amarante2026[,c(91,90,1:89)]
+```

@@ -1,0 +1,225 @@
+# Phylogenetic structure: Amarante et al. (2026)
+
+This chapter calculates the standardised effect sizes of the phylogenetic mean pairwise distance (sesMPD) and of the mean nearest taxon distance (sesMNTD) of each island sampled by Amarante et al. (2026) in the Balbina Reservoir. MPD and MNTD are calculated together, so `cophenetic()` is computed only once per tree. To account for phylogenetic uncertainty, all metrics are calculated across 1000 VertLife trees (Hackett backbone) and then averaged. The same procedure is repeated for the other studies in the next chapter.
+
+::: {.callout-warning}
+## Long computation
+The regional null model (1000 randomisations) and the expected MPD/MNTD calculations (1000 null communities × 1000 trees) take a long time and a lot of memory. For this reason the code is shown but **not executed** when the book is rendered (see `execute: eval: false` in `_quarto.yml`).
+:::
+
+::: {.callout-note}
+## Required from previous chapters
+`comm_Amarante2026` and `env_Amarante2026`, created in the chapter *Data management*.
+:::
+
+## Loading packages
+```{r}
+library(dplyr)
+library(tidyr)
+library(performance)
+library(picante)
+library(spacodiR)
+library(metricTester)
+library(ape)
+library(foreach)
+library(doParallel)
+```
+
+## Import data and phylogenetic trees
+
+```{r}
+# Import data
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data")
+Amarante2026_trees <- ape::read.nexus(unzip("Amarante_trees_vertlife_hackett.zip", "output.nex"))
+```
+
+## Harmonising species names
+
+```{r}
+# Fix the species names that are different between the community data (comm) and the trees. Trees follow VertLife nomenclature, but community data follows the Comite Brasileiro de Registros Ornitologicos (CBRO), 2021.
+setdiff(colnames(comm_Amarante2026[3:91]), Amarante2026_trees[[13]]$tip.label)
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Maschalethraupis_surinamus"] <- "Tachyphonus_surinamus"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Tamatia_tamatia"] <- "Bucco_tamatia"
+names(comm_Amarante2026)[names(comm_Amarante2026) == "Troglodytes_musculus"] <- "Troglodytes_aedon"
+setdiff(colnames(comm_Amarante2026), Amarante2026_trees[[13]]$tip.label)
+```
+
+## Observed MPD and MNTD
+
+```{r}
+# Calculating phylogenetic mean pairwise distance (MPD) and mean nearest taxon distance (MNTD) for each island using 1000 trees
+# (cophenetic is calculated only once per tree and used for both metrics)
+pd_obs <- lapply(Amarante2026_trees, function(x) {
+  d <- cophenetic(x)
+  list(mpd = mpd(comm_Amarante2026[,c(3:91)], d), mntd = mntd(comm_Amarante2026[,c(3:91)], d))
+})
+mpds <- lapply(pd_obs, `[[`, "mpd")
+mntds <- lapply(pd_obs, `[[`, "mntd")
+
+# Transform it into a table with sites in the rows and MPD values from each tree in the columns
+mpd_df <- do.call(cbind, mpds)
+rownames(mpd_df) <- comm_Amarante2026$forestRemnantID
+mpd_df = mpd_df[-9,] # One site (Formiga) has 0 MPD because only one species were captured there. So, I will have to exclude
+
+mntd_df <- do.call(cbind, mntds)
+rownames(mntd_df) <- comm_Amarante2026$forestRemnantID
+mntd_df = mntd_df[-9,] # Formiga has only one species, so its MNTD is not defined either. Excluded, as for MPD
+
+# Calculate mean MPD for each island
+mpd_mean <- as.data.frame(rowMeans(mpd_df))
+mpd_mean$area <- env_Amarante2026$area.ha[-9]
+colnames(mpd_mean)[1] = "mpd"
+
+# Calculate mean MNTD for each island
+mntd_mean <- as.data.frame(rowMeans(mntd_df))
+mntd_mean$area <- env_Amarante2026$area.ha[-9]
+colnames(mntd_mean)[1] = "mntd"
+
+mod <- lm(mpd_mean$mpd ~ log10(mpd_mean$area))
+summary(mod)  # adjr=0.1074; p =0.04027; z = -4.638
+
+check_model(mod)
+check_normality(mod) # residuals are normal
+check_heteroscedasticity(mod) # error variance is homocedastic
+check_autocorrelation(mod) # residuals are independent and not autocorrelated
+
+mod_mntd <- lm(mntd_mean$mntd ~ log10(mntd_mean$area))
+summary(mod_mntd) # adjr=0.4132; p =0.00006; z = -19.700
+
+check_model(mod_mntd)
+check_normality(mod_mntd) # residuals are not normal
+check_heteroscedasticity(mod_mntd) # error variance is not homocedastic
+check_autocorrelation(mod_mntd) #residuals are independent and not autocorrelated
+```
+
+## Regional null model
+
+We used the regional null model proposed by [Miller et al.](http://onlinelibrary.wiley.com/doi/10.1111/ecog.02070/abstract). It simulates neutral dispersal of individuals into plots by sampling from a regional pool that is unaffected by local dynamics.
+
+::: {.callout-tip collapse="true"}
+## Installing metricTester
+The `metricTester` package is no longer available on CRAN. To install it, the `spacodiR` package (also not on CRAN) had to be downloaded first. In addition, an older version of `geiger` that includes the `rescale` function was needed, because `metricTester` calls it during installation.
+
+More information about the functions and arguments:
+
+- <http://cran.nexr.com/web/packages/metricTester/metricTester.pdf>
+- <http://www.ecography.org/sites/ecography.org/files/appendix/ecog-02070.pdf>
+:::
+
+```{r}
+# Calculate regional null model
+abundance_vector = metricTester::abundanceVector(comm_Amarante2026[,c(3:91)])
+checkCDM(comm_Amarante2026[,c(3:91)])
+
+null_model = list()
+
+set.seed(13)
+
+for (i in 1:1000) {
+  null_model[[i]] <- metricTester::oldRegionalNull(picante.cdm = comm_Amarante2026[,c(3:91)],
+                                                   tree = Amarante2026_trees[[i]],
+                                                   regional.abundance = abundance_vector)}
+
+for (i in 1:1000) {
+  null_model[[i]] <- as.data.frame(null_model[[i]])
+  rownames(null_model[[i]]) <- rownames(comm_Amarante2026[,c(3:91)])
+}
+```
+
+## Expected MPD and MNTD
+
+The expected values are calculated in parallel, using all cores but one.
+
+```{r}
+# Set the number of computational cores to be used
+num_cores <- detectCores() - 1
+cl <- makeCluster(num_cores)  # Creates a cluster
+registerDoParallel(cl)  # Register backend parallel
+
+# Calculate expMPD and expMNTD (cophenetic is calculated only once per tree and used for both metrics)
+expPD <- foreach(i = 1:1000, .combine = "c", .packages = "picante") %dopar% {
+  lapply(Amarante2026_trees, function(x) {
+    d <- cophenetic(x)
+    list(mpd = mpd(null_model[[i]], d), mntd = mntd(null_model[[i]], d))
+  })
+}
+
+stopCluster(cl) #Stop the cluster
+```
+
+```{r}
+# Separate the expected MPD and MNTD
+expMPD <- lapply(expPD, `[[`, "mpd")
+expMNTD <- lapply(expPD, `[[`, "mntd")
+remove(expPD)
+
+# Replace 1:x with the length of expMPD
+for (i in 1:1000000) {
+  expMPD[[i]] <- as.data.frame(expMPD[[i]])
+}
+
+# Tranform expPD into one data.frame to be able to calculate mean expPD
+values_MPD <- do.call(cbind, lapply(expMPD, function(df) df))
+
+expMPD_mean <- rowMeans(values_MPD, na.rm = TRUE)
+mpd_mean$expMPD <- expMPD_mean[-c(9)]
+
+expMPD_sd <- apply(values_MPD, 1, sd, na.rm = TRUE)
+mpd_mean$expMPD_sd  <- expMPD_sd[-9]
+remove(expMPD_mean)
+remove(expMPD_sd)
+
+# Remove the expected MPD objects, because they are very large
+remove(expMPD, values_MPD)
+gc()
+```
+
+```{r}
+# Same steps for the expected MNTD
+for (i in 1:1000000) {
+  expMNTD[[i]] <- as.data.frame(expMNTD[[i]])
+}
+
+values_MNTD <- do.call(cbind, lapply(expMNTD, function(df) df))
+
+expMNTD_mean <- rowMeans(values_MNTD, na.rm = TRUE)
+mntd_mean$expMNTD <- expMNTD_mean[-c(9)]
+
+expMNTD_sd <- apply(values_MNTD, 1, sd, na.rm = TRUE)
+mntd_mean$expMNTD_sd  <- expMNTD_sd[-9]
+remove(expMNTD_mean)
+remove(expMNTD_sd)
+```
+
+## Standardised effect size of MPD (sesMPD)
+
+```{r}
+sesMPD <- (mpd_mean$mpd - mpd_mean$expMPD) / mpd_mean$expMPD_sd
+mpd_mean$sesMPD <- sesMPD
+
+str(mpd_mean)
+
+sesMPD_Amarante2026 <- mpd_mean # saved to be combined with the other studies in section 2.5
+```
+
+## Standardised effect size of MNTD (sesMNTD)
+
+```{r}
+sesMNTD <- (mntd_mean$mntd - mntd_mean$expMNTD) / mntd_mean$expMNTD_sd
+mntd_mean$sesMNTD <- sesMNTD
+
+str(mntd_mean)
+
+sesMNTD_Amarante2026 <- mntd_mean # saved to be combined with the other studies in section 2.5
+```

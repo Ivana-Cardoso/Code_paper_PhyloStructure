@@ -1,0 +1,337 @@
+# Island-level models: phylogenetic structure
+
+This chapter tests how the phylogenetic sesMPD and sesMNTD of the islands change with island area and with the flight capacity of the bird communities. We fitted linear mixed models with study (`datasetID`) as random effect, including a random slope for log-transformed area, and compared four candidate models with AICc (`MuMIn::model.sel`):
+
+- **m0**: null model (intercept only);
+- **m1**: log area;
+- **m2**: log area × mean Kipp's distance;
+- **m3**: log area + mean Kipp's distance.
+
+All models were fitted with `REML = FALSE`. Flight capacity is shown at the mean and at ±1 and ±2 standard deviations of the mean Kipp's distance.
+
+::: {.callout-note}
+## Required from previous chapters
+The `.csv` files `kipp_islands_studies.csv`, `mean_kipp_islands_studies.csv`, `sesmpd_general_new.csv` and `sesmntd_general.csv`, written in the chapters *Flight capacity* and *Phylogenetic structure*.
+:::
+
+## Loading packages
+```{r}
+library(dplyr)
+library(lme4)
+library(lmerTest)
+library(MuMIn)
+library(performance)
+library(interactions)
+library(jtools)
+library(ggplot2)
+library(ggpubr)
+library(patchwork)
+```
+
+## Reading and joining the results
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+rm(list = ls())
+
+kipp <- read.csv("kipp_islands_studies.csv")
+mean_kipp <-read.csv("mean_kipp_islands_studies.csv")
+
+sespd <- read.csv("sesmpd_general_new.csv")
+sesmntd <- read.csv("sesmntd_general.csv")
+
+data1 <- mean_kipp %>%
+  left_join(sespd, by = c("datasetID", "site")) %>%
+  left_join(sesmntd, by = c("datasetID", "site"))
+
+data1 <- data1 %>%
+  mutate(id_site = paste(datasetID, site, sep = "_"))
+data1 <- data1[,-1]
+data1 <- data1[-9,] #removing Formiga island
+```
+
+## Log-transformed area and flight-capacity levels
+
+```{r}
+data1$log_area <- log10(data1$area.x)
+
+kipp_mean <- mean(data1$MeanKipp, na.rm = TRUE)
+kipp_sd <- sd(data1$MeanKipp, na.rm = TRUE)
+
+kipp_table <- data.frame(
+  Flight_capacity = c(
+    "Lower -2 SD",
+    "Lower -1 SD",
+    "Average",
+    "Higher +1 SD",
+    "Higher +2 SD"
+  ),
+  Mean_Kipp = kipp_mean + c(-2, -1, 0, 1, 2) * kipp_sd)
+
+kipp_table
+```
+
+## Phylogenetic sesMPD
+
+```{r}
+m0 <- lmer(sesMPD ~ 1 + (1|datasetID),
+           REML = FALSE, data = data1)
+
+m1 <- lmer(sesMPD ~ log_area + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+m2 <- lmer(sesMPD ~ log_area * MeanKipp + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+m3 <- lmer(sesMPD ~ log_area + MeanKipp + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+model_selection <- model.sel(m0, m1, m2, m3)
+model_selection
+
+summary(m2)
+
+min(data1$sesMPD)
+max(data1$sesMPD)
+mean(data1$sesMPD)
+sd(data1$sesMPD)
+
+min(data1$MeanKipp)
+max(data1$MeanKipp)
+mean(data1$MeanKipp)
+sd(data1$MeanKipp)
+```
+
+### Model diagnostics
+
+```{r}
+# Model diagnostics
+check_normality(m2)
+check_residuals(m2)
+check_heteroscedasticity(m2)
+check_autocorrelation(m2)
+check_outliers(m2)
+check_singularity(m2)
+```
+
+### Plot
+
+```{r}
+meankipp_plot_sesMPD <-
+  interact_plot(m2, pred = log_area, modx = MeanKipp,
+                interval = TRUE, int.type = "confidence",
+                int.width = 0.95,
+                point.size = 2,
+                plot.points = TRUE, point.alpha = 0.1,
+                modx.values = mean(data1$MeanKipp, na.rm = TRUE) +
+                  c(-2, -1, 0, 1, 2) * sd(data1$MeanKipp, na.rm = TRUE),
+                colors = c("#006d2c", "#31a354", "#d95f02", "#756bb1", "#54278f"),
+                legend.main = c("Flight capacity"),
+                modx.labels = c("Very low -2SD", "Low -1SD", "Average", "High +1SD", "Very high +2SD")) +
+  labs(x = "Island area (ha)",
+       y = "Phylogenetic sesMPD",
+       colour = "Flight capacity") +
+  geom_hline(yintercept = 1.96, colour = "#000000", linetype = "dashed", linewidth = 1/3) +
+  geom_hline(yintercept = -1.96, colour = "#000000", linetype = "dashed", linewidth = 1/3) +
+  geom_line(linetype = "solid", linewidth = 1.2) +
+
+  scale_x_continuous(breaks = log10(c(1, 10, 100, 1000)),
+                     labels = c("1", "10", "100", "1000"),
+                     expand = c(0, 0)) +
+
+  scale_y_continuous(
+    limits = c(-4, 4),
+    breaks = seq(-4, 4, by = 1),
+    expand = c(0, 0)
+  ) +
+  theme_pubr() +
+  theme(
+    panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+    axis.text = element_text(size = 10),
+    axis.line = element_line(linewidth = 1/3),
+    axis.ticks = element_line(linewidth = 1/3),
+    plot.title = element_text(hjust = 0.5),
+    legend.position = c(0.25, 0.99),
+    legend.justification = c(1, 1),
+    legend.text = element_text(size = 7),
+    legend.title = element_text(size = 8, face = "bold"),
+    legend.key.size = unit(0.4, "cm"))
+
+meankipp_plot_sesMPD
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+ggsave(
+  plot = meankipp_plot_sesMPD,
+  filename = "MeanKipp_plot_area_sesMPD.png", dpi = 500,
+  width = 14, height = 14, units = 'cm')
+```
+
+## Phylogenetic sesMNTD
+
+```{r}
+m0 <- lmer(sesMNTD ~ 1 + (1|datasetID),
+           REML = FALSE, data = data1)
+
+m1 <- lmer(sesMNTD ~ log_area + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+m2 <- lmer(sesMNTD ~ log_area * MeanKipp + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+m3 <- lmer(sesMNTD ~ log_area + MeanKipp + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+model_selection <- model.sel(m0, m1, m2, m3)
+model_selection
+
+summary(m3)
+summary(m2)
+
+min(data1$sesMNTD)
+max(data1$sesMNTD)
+mean(data1$sesMNTD)
+sd(data1$sesMNTD)
+```
+
+### Model diagnostics
+
+```{r}
+# Model diagnostics
+check_normality(m3)
+check_residuals(m3)
+check_heteroscedasticity(m3)
+check_autocorrelation(m3)
+check_outliers(m3)
+check_singularity(m3)
+
+check_normality(m2)
+check_residuals(m2)
+check_heteroscedasticity(m2)
+check_autocorrelation(m2)
+check_outliers(m2)
+check_singularity(m2)
+```
+
+### Plot based on m2
+
+```{r}
+meankipp_plot_sesMNTD1 <-
+  interact_plot(m2, pred = log_area, modx = MeanKipp,
+                interval = TRUE, int.type = "confidence",
+                int.width = 0.95,
+                point.size = 2,
+                plot.points = TRUE, point.alpha = 0.1,
+                modx.values = mean(data1$MeanKipp, na.rm = TRUE) +
+                  c(-2, -1, 0, 1, 2) * sd(data1$MeanKipp, na.rm = TRUE),
+                colors = c("#006d2c", "#31a354", "#d95f02", "#756bb1", "#54278f"),
+                legend.main = c("Flight capacity"),
+                modx.labels = c("Very low -2SD", "Low -1SD", "Average", "High +1SD", "Very high +2SD")) +
+  labs(x = "Island area (ha)",
+       y = "Phylogenetic sesMNTD",
+       colour = "Flight capacity") +
+  geom_hline(yintercept = 1.96, colour = "#000000", linetype = "dashed", linewidth = 1/3) +
+  geom_hline(yintercept = -1.96, colour = "#000000", linetype = "dashed", linewidth = 1/3) +
+  geom_line(linetype = "solid", linewidth = 1.2) +
+
+  scale_x_continuous(breaks = log10(c(1, 10, 100, 1000)),
+                     labels = c("1", "10", "100", "1000"),
+                     expand = c(0, 0)) +
+
+  scale_y_continuous(
+    limits = c(-4, 4),
+    breaks = seq(-4, 4, by = 1),
+    expand = c(0, 0)
+  ) +
+  theme_pubr() +
+  theme(
+    panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+    axis.text = element_text(size = 10),
+    axis.line = element_line(linewidth = 1/3),
+    axis.ticks = element_line(linewidth = 1/3),
+    plot.title = element_text(hjust = 0.5),
+    legend.position = c(0.25, 0.99),
+    legend.justification = c(1, 1),
+    legend.text = element_text(size = 7),
+    legend.title = element_text(size = 8, face = "bold"),
+    legend.key.size = unit(0.4, "cm"))
+
+meankipp_plot_sesMNTD1
+
+ggsave(
+  plot = meankipp_plot_sesMNTD1,
+  filename = "MeanKipp_plot_area_sesMPD.png", dpi = 500,
+  width = 14, height = 14, units = 'cm')
+```
+
+### Plot based on m3
+
+```{r}
+meankipp_plot_sesMNTD_2 <-
+  interact_plot(m3, pred = log_area, modx = MeanKipp,
+                interval = TRUE, int.type = "confidence",
+                int.width = 0.95,
+                point.size = 2,
+                plot.points = TRUE, point.alpha = 0.1,
+                modx.values = mean(data1$MeanKipp, na.rm = TRUE) +
+                  c(-2, -1, 0, 1, 2) * sd(data1$MeanKipp, na.rm = TRUE),
+                colors = c("#006d2c", "#31a354", "#d95f02", "#756bb1", "#54278f"),
+                legend.main = c("Flight capacity"),
+                modx.labels = c("Very low -2SD", "Low -1SD", "Average", "High +1SD", "Very high +2SD")) +
+  labs(x = "Island area (ha)",
+       y = "Phylogenetic sesMNTD",
+       colour = "Flight capacity") +
+  geom_hline(yintercept = 1.96, colour = "#000000", linetype = "dashed", linewidth = 1/3) +
+  geom_hline(yintercept = -1.96, colour = "#000000", linetype = "dashed", linewidth = 1/3) +
+  geom_line(linetype = "solid", linewidth = 1.2) +
+
+  scale_x_continuous(breaks = log10(c(1, 10, 100, 1000)),
+                     labels = c("1", "10", "100", "1000"),
+                     expand = c(0, 0)) +
+
+  scale_y_continuous(
+    limits = c(-4, 4),
+    breaks = seq(-4, 4, by = 1),
+    expand = c(0, 0)
+  ) +
+  theme_pubr() +
+  theme(
+    panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+    axis.text = element_text(size = 10),
+    axis.line = element_line(linewidth = 1/3),
+    axis.ticks = element_line(linewidth = 1/3),
+    plot.title = element_text(hjust = 0.5),
+    legend.position = c(0.25, 0.99),
+    legend.justification = c(1, 1),
+    legend.text = element_text(size = 7),
+    legend.title = element_text(size = 8, face = "bold"),
+    legend.key.size = unit(0.4, "cm"))
+
+meankipp_plot_sesMNTD_2
+
+ggsave(
+  plot = meankipp_plot_sesMNTD_2,
+  filename = "MeanKipp_plot_area_sesMPD.png", dpi = 500,
+  width = 14, height = 14, units = 'cm')
+```
+
+## Combined panel
+
+```{r}
+painel_PD <- (meankipp_plot_sesMPD | meankipp_plot_sesMNTD_2 | meankipp_plot_sesMNTD1) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "a") &
+  guides(colour = guide_legend(reverse = TRUE),
+         fill   = guide_legend(reverse = TRUE),
+         linetype = guide_legend(reverse = TRUE)) &
+  theme(legend.position = "bottom",
+        legend.justification = "center",
+        legend.title = element_text(size = 8, face = "bold"),
+        legend.text = element_text(size = 7),
+        plot.tag = element_text(face = "bold", size = 12))
+
+painel_PD
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+ggsave("painel_pses_area.png", plot = painel_PD,
+       width = 20, height = 9, units = "cm", dpi = 300)
+```

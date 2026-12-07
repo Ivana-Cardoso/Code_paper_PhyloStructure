@@ -1,9 +1,48 @@
-# Preface {.unnumbered}
+# Introduction
 
-This is a Quarto book.
+This document covers the analyses used in the paper *Flight capacity partially moderates the area effect on bird phylogenetic community structure on anthropogenic islands*, soon to be submitted to the journal [Diversity and Distributions](https://onlinelibrary.wiley.com/page/journal/14724642/homepage/productinformation.html).
 
-To learn more about Quarto books visit <https://quarto.org/docs/books>.
+The goal of this study was to investigate (1) the mechanisms shaping the phylogenetic structure of bird communities on tropical reservoir islands, and (2) the role of species dispersal in this process.
 
-```{r}
-1 + 1
-```
+In this study, we compiled 13 datasets from studies of birds on islands within reservoirs in the Neotropical and Indomalayan regions. For each dataset, the phylogenetic structure of communities was calculated using the standardised effect size of mean pairwise distance (sesMPD) and mean nearest taxon distance (sesMNTD). Flight capacity was calculated using the mean Kipp’s distance for each island with the species present on that island. We used linear mixed-effects models to test whether island area influenced phylogenetic structure and whether this effect was moderated by flight capacity, comparing four candidate models.
+
+![Figure 1. Location of the eight reservoirs from where the 13 datasets were compiled in our study to analyse the relationship between island area, mean flight capacity, and the phylogenetic structure of bird communities, with nine datasets from the Neotropical and four from the Indomalayan region. Point size varies according to the number of datasets in each region, ranging from 1 to 4.](Fig_1.png)
+
+This document is organised into sections, which you can navigate using the links on the left sidebar. Below is a description of each section:
+
+1.  [Data management](data.qmd): loading packages and preparing the community and environmental data of all studies.
+
+2.  [Phylogenetic structure](phylo_structure.qmd): sesMPD and sesMNTD of the reservoir islands, step by step, for the other 13 studies.
+
+4.  [Flight capacity](flight_capacity.qmd): mean Kipp's distance of the bird community of each island.
+
+5.  [Functional structure](functional_structure.qmd): functional sesMPD and sesMNTD of all studies, using Kipp's distance.
+
+6.  [Island-level models: phylogenetic structure](glm_phylogenetic.qmd): mixed models relating phylogenetic sesMPD and sesMNTD to island area and flight capacity.
+
+7.  [Island-level models: functional structure](glm_functional.qmd): mean Kipp's distance by study and mixed models relating functional sesMPD and sesMNTD to island area.
+
+8.  [Phylogenetic signal of Kipp's distance](phylo_signal.qmd): Blomberg's K and Pagel's λ across 100 trees per study.
+
+::: callout-note
+## About the code on this site
+
+The code is shown exactly as it was run, but it is **not executed** when the site is built, because the null-model simulations are computationally intensive. Chapters must be run in the order above, since each one uses objects or files created by the previous ones.
+:::
+
+## Data Access
+
+All data used in this paper are available in the supplementary material for the review process and will be made publicly available upon publication of the paper. The data used here come from:
+
+- Bueno et al. (2026): <https://github.com/buenoas/avian_SARs>
+
+- Amarante et al. (2026): <https://doi.org/10.5281/zenodo.20185106>
+
+All data, including outputs, can also be found on my github: <https://github.com/Ivana-Cardoso/Code_paper_PhyloStructure.git>
+
+## Attribution
+
+If you need any clarification or are interested in the project, please contact:
+
+Ivana Cardoso (ivanawaters\@gmail.com)\
+PhD student, Instituto Nacional de Pesquisas da Amazônia

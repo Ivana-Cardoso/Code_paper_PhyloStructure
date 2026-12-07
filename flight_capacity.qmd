@@ -1,0 +1,766 @@
+# Flight capacity
+
+This chapter calculates the **mean Kipp's distance** of the bird community of each island, used in the paper as a proxy for the flight capacity of the communities. For each study, the island × species matrix is converted to long format, joined to the species trait table and averaged by island. Species names are first harmonised with the names in the trait tables.
+
+The results of all studies are saved as `kipp_islands_studies.csv` (species level) and `mean_kipp_islands_studies.csv` (island level), which are used in the following chapters.
+
+::: {.callout-note}
+## Required from previous chapters
+The `comm_*` objects created in the chapter *Data management* (including `comm_Amarante2026`).
+:::
+
+## Loading packages
+```{r}
+library(dplyr)
+library(tidyr)
+```
+
+## Amarante et al. 2026
+```{r}
+Amarante_comm <- comm_Amarante2026
+colnames(Amarante_comm)[2] <- "site"
+Amarante_comm <- Amarante_comm[,-c(1)]
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data")
+Amarante_traits <- read.csv("Amarante_traits.csv")
+setdiff(colnames(Amarante_comm[2:90]), Amarante_traits$species)
+
+Amarante_traits$species[Amarante_traits$species == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+Amarante_traits$species[Amarante_traits$species == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+Amarante_traits$species[Amarante_traits$species == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+Amarante_traits$species[Amarante_traits$species == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+Amarante_traits$species[Amarante_traits$species == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+Amarante_traits$species[Amarante_traits$species == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+Amarante_traits$species[Amarante_traits$species == "Isleria_guttata"] <- "Myrmotherula_guttata"
+Amarante_traits$species[Amarante_traits$species == "Maschalethraupis_surinamus"] <- "Tachyphonus_surinamus"
+Amarante_traits$species[Amarante_traits$species == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+Amarante_traits$species[Amarante_traits$species == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+Amarante_traits$species[Amarante_traits$species == "Pseudopipra_pipra"] <- "Pipra_pipra"
+Amarante_traits$species[Amarante_traits$species == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+Amarante_traits$species[Amarante_traits$species == "Tamatia_tamatia"] <- "Bucco_tamatia"
+Amarante_traits$species[Amarante_traits$species == "Troglodytes_musculus"] <- "Troglodytes_aedon"
+setdiff(colnames(Amarante_comm[2:90]), Amarante_traits$species)
+
+# Transform the island × species matrix from wide format to long format
+Amarante_matrix <- Amarante_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+# Merge with the trait table (Kipp's distance)
+pa_traits <- Amarante_matrix %>%
+  left_join(Amarante_traits, by = "species")
+
+pa_traits$datasetID <- "Amarante_2026"
+
+# Calculate the mean Kipp's distance for each island.
+Amarante_kipp <- pa_traits %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Amarante_kipp$datasetID <- "Amarante_2026"
+Amarante_kipp <- Amarante_kipp[,c(4,1,2,3)]
+```
+
+## Aurélio-Silva et al. 2016
+```{r}
+Aurelio_comm <- `comm_Aurelio-Silva2016`
+colnames(Aurelio_comm)[2] <- "site"
+Aurelio_comm <- Aurelio_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Aurelio-Silva2016")
+Aurelio_traits <- read.csv("traits_Aurelio-Silva2016.csv")
+colnames(Aurelio_traits)[1] <- "species"
+colnames(Aurelio_traits)[2] <- "kipps.distance"
+
+colnames(Aurelio_comm)[2:54] <- gsub(" ", "_", colnames(Aurelio_comm)[2:54])
+setdiff(colnames(Aurelio_comm[2:54]), Aurelio_traits$species)
+
+colnames(Aurelio_comm)[colnames(Aurelio_comm) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+colnames(Aurelio_comm)[colnames(Aurelio_comm) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+colnames(Aurelio_comm)[colnames(Aurelio_comm) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+colnames(Aurelio_comm)[colnames(Aurelio_comm) == "Myrmelastes_leucostigma"] <- "Schistocichla_leucostigma"
+colnames(Aurelio_comm)[colnames(Aurelio_comm) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+colnames(Aurelio_comm)[colnames(Aurelio_comm) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+setdiff(colnames(Aurelio_comm[2:54]), Aurelio_traits$species)
+
+Aurelio_matrix <- Aurelio_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits2 <- Aurelio_matrix %>%
+  left_join(Aurelio_traits, by = "species")
+
+pa_traits2$datasetID <- "Aurelio_2016"
+
+Aurelio_kipp <- pa_traits2 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Aurelio_kipp$datasetID <- "Aurelio_2016"
+Aurelio_kipp <- Aurelio_kipp[,c(4,1,2,3)]
+```
+
+## Bueno et al. 2018
+```{r}
+Bueno18_comm <- comm_Bueno2018
+colnames(Bueno18_comm)[2] <- "site"
+Bueno18_comm <- Bueno18_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Bueno_2018")
+Bueno18_traits <- read.csv("traits_Bueno2018.csv")
+colnames(Bueno18_traits)[1] <- "species"
+colnames(Bueno18_traits)[2] <- "kipps.distance"
+
+colnames(Bueno18_comm)[2:207] <- gsub(" ", "_", colnames(Bueno18_comm)[2:207])
+setdiff(colnames(Bueno18_comm[2:207]), Bueno18_traits$species)
+
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Cercomacroides_nigrescens"] <- "Cercomacra_nigrescens"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Pheugopedius_genibarbis"] <- "Thryothorus_genibarbis"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Cercomacroides_laeta"] <- "Cercomacra_laeta"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Isleria_hauxwelli"] <- "Myrmotherula_hauxwelli"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Nystactes_tamatia"] <- "Bucco_tamatia"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Rupornis_magnirostris"] <- "Buteo_magnirostris"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Psittacara_leucophthalmus"] <- "Aratinga_leucophthalma"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Ceratopipra_rubrocapilla"] <- "Pipra_rubrocapilla"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Philohydor_lictor"] <- "Pitangus_lictor"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Tunchiornis_ochraceiceps"] <- "Hylophilus_ochraceiceps"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Islerothraupis_luctuosa"] <- "Tachyphonus_luctuosus"
+colnames(Bueno18_comm)[colnames(Bueno18_comm) == "Pachysylvia_hypoxantha"] <- "Hylophilus_hypoxanthus"
+setdiff(colnames(Bueno18_comm[2:207]), Bueno18_traits$species)
+
+Bueno18_matrix <- Bueno18_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits3 <- Bueno18_matrix %>%
+  left_join(Bueno18_traits, by = "species")
+
+pa_traits3$datasetID <- "Bueno_2018"
+
+Bueno18_kipp <- pa_traits3 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Bueno18_kipp$datasetID <- "Bueno_2018"
+Bueno18_kipp <- Bueno18_kipp[,c(4,1,2,3)]
+```
+
+## Bueno & Peres 2020
+```{r}
+Bueno20_comm <- comm_Bueno2020
+colnames(Bueno20_comm)[2] <- "site"
+Bueno20_comm <- Bueno20_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Bueno2020")
+Bueno20_traits <- read.csv("traits_Bueno2020.csv")
+colnames(Bueno20_traits)[1] <- "species"
+colnames(Bueno20_traits)[2] <- "kipps.distance"
+
+colnames(Bueno20_comm)[2:110] <- gsub(" ", "_", colnames(Bueno20_comm)[2:110])
+setdiff(colnames(Bueno20_comm[2:110]), Bueno20_traits$species)
+
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Maschalethraupis_surinama"] <- "Tachyphonus_surinamus"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Nystactes_tamatia"] <- "Bucco_tamatia"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+colnames(Bueno20_comm)[colnames(Bueno20_comm) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+setdiff(colnames(Bueno20_comm[2:110]), Bueno20_traits$species)
+
+Bueno20_matrix <- Bueno20_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits4 <- Bueno20_matrix %>%
+  left_join(Bueno20_traits, by = "species")
+
+pa_traits4$datasetID <- "Bueno_2020"
+
+Bueno20_kipp <- pa_traits4 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Bueno20_kipp$datasetID <- "Bueno_2020"
+Bueno20_kipp <- Bueno20_kipp[,c(4,1,2,3)]
+```
+
+## Claessens 2002
+```{r}
+Claessens_comm <- comm_Claessens2002
+colnames(Claessens_comm)[2] <- "site"
+Claessens_comm <- Claessens_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Claessens2002")
+Claessens_traits <- read.csv("traits_Claessens2002.csv")
+colnames(Claessens_traits)[1] <- "species"
+colnames(Claessens_traits)[2] <- "kipps.distance"
+
+colnames(Claessens_comm)[2:149] <- gsub(" ", "_", colnames(Claessens_comm)[2:149])
+setdiff(colnames(Claessens_comm[2:149]), Claessens_traits$species)
+
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Ceratopipra_erythrocephala"] <- "Pipra_erythrocephala"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Maschalethraupis_surinama"] <- "Tachyphonus_surinamus"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Myiothlypis_mesoleuca"] <- "Phaeothlypis_rivularis"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Myrmelastes_leucostigma"] <- "Schistocichla_leucostigma"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Pachysylvia_muscicapina"] <- "Hylophilus_muscicapinus"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Pseudastur_albicollis"] <- "Leucopternis_albicollis"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Schiffornis_olivacea"] <- "Schiffornis_turdina"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Tunchiornis_luteifrons"] <- "Hylophilus_ochraceiceps"
+colnames(Claessens_comm)[colnames(Claessens_comm) == "Pheugopedius_coraya"] <- "Thryothorus_coraya"
+setdiff(colnames(Claessens_comm[2:149]), Claessens_traits$species)
+
+Claessens_matrix <- Claessens_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits5 <- Claessens_matrix %>%
+  left_join(Claessens_traits, by = "species")
+
+pa_traits5$datasetID <- "Claessens_2002"
+
+Claessens_kipp <- pa_traits5 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Claessens_kipp$datasetID <- "Claessens_2002"
+Claessens_kipp <- Claessens_kipp[,c(4,1,2,3)]
+```
+
+## Feeley 2003
+```{r}
+Feeley_comm <- comm_Feeley2003
+colnames(Feeley_comm)[2] <- "site"
+Feeley_comm <- Feeley_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Feeley2003")
+Feeley_traits <- read.csv("traits_Feeley2003.csv")
+colnames(Feeley_traits)[1] <- "species"
+colnames(Feeley_traits)[2] <- "kipps.distance"
+
+colnames(Feeley_comm)[2:88] <- gsub(" ", "_", colnames(Feeley_comm)[2:88])
+setdiff(colnames(Feeley_comm[2:88]), Feeley_traits$species)
+
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Basileuterus_auricapilla"] <- "Basileuterus_culicivorus"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Eupsittula_pertinax"] <- "Aratinga_pertinax"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Antrostomus_rufus"] <- "Caprimulgus_rufus"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Ardea_alba"] <- "Casmerodius_albus"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Cantorchilus_leucotis"] <- "Thryothorus_leucotis"
+colnames(Feeley_comm)[colnames(Feeley_comm) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+setdiff(colnames(Feeley_comm[2:88]), Feeley_traits$species)
+
+Feeley_matrix <- Feeley_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits6 <- Feeley_matrix %>%
+  left_join(Feeley_traits, by = "species")
+
+pa_traits6$datasetID <- "Feeley_2003"
+
+Feeley_kipp <- pa_traits6 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Feeley_kipp$datasetID <- "Feeley_2003"
+Feeley_kipp <- Feeley_kipp[,c(4,1,2,3)]
+```
+
+## Henriques et al. 2021
+```{r}
+Henriques_comm <- comm_Henriques2021
+colnames(Henriques_comm)[2] <- "site"
+Henriques_comm <- Henriques_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Henriques2021")
+Henriques_traits <- read.csv("traits_Henriques2021.csv")
+colnames(Henriques_traits)[1] <- "species"
+colnames(Henriques_traits)[2] <- "kipps.distance"
+
+
+colnames(Henriques_comm)[2:122] <- gsub(" ", "_", colnames(Henriques_comm)[2:122])
+setdiff(colnames(Henriques_comm[2:122]), Henriques_traits$species)
+
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Willisornis_vidua"] <- "Willisornis_poecilinotus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Cercomacroides_laeta"] <- "Cercomacra_laeta"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Cyanoloxia_rothschildii"] <- "Cyanocompsa_cyanoides"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Isleria_hauxwelli"] <- "Myrmotherula_hauxwelli"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Xiphorhynchus_guttatoides"] <- "Xiphorhynchus_guttatus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Automolus_paraensis"] <- "Automolus_infuscatus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Ceratopipra_rubrocapilla"] <- "Pipra_rubrocapilla"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Tunchiornis_ochraceiceps"] <- "Hylophilus_ochraceiceps"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Pheugopedius_genibarbis"] <- "Thryothorus_genibarbis"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Lepidocolaptes_fuscicapillus"] <- "Lepidocolaptes_albolineatus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Chrysuronia_versicolor"] <- "Amazilia_versicolor"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Myiothlypis_flaveola"] <- "Basileuterus_flaveolus"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Cantorchilus_leucotis"] <- "Thryothorus_leucotis"
+colnames(Henriques_comm)[colnames(Henriques_comm) == "Cercomacroides_nigrescens"] <- "Cercomacra_nigrescens"
+setdiff(colnames(Henriques_comm[2:122]), Henriques_traits$species)
+
+Henriques_matrix <- Henriques_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits7 <- Henriques_matrix %>%
+  left_join(Henriques_traits, by = "species")
+
+pa_traits7$datasetID <- "Henriques_2021"
+
+Henriques_kipp <- pa_traits7 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Henriques_kipp$datasetID <- "Henriques_2021"
+Henriques_kipp <- Henriques_kipp[,c(4,1,2,3)]
+```
+
+## Irving et al. 2018
+```{r}
+Irving_comm <- comm_Irving2018
+colnames(Irving_comm)[2] <- "site"
+Irving_comm <- Irving_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Irving2018")
+Irving_traits <- read.csv("traits_Irving2018.csv")
+colnames(Irving_traits)[1] <- "species"
+colnames(Irving_traits)[2] <- "kipps.distance"
+
+colnames(Irving_comm)[2:73] <- gsub(" ", "_", colnames(Irving_comm)[2:73])
+setdiff(colnames(Irving_comm[2:73]), Irving_traits$species)
+
+colnames(Irving_comm)[colnames(Irving_comm) == "Chalcoparia_singalensis"] <- "Anthreptes_singalensis"
+colnames(Irving_comm)[colnames(Irving_comm) == "Chloropsis_moluccensis"] <- "Chloropsis_cochinchinensis"
+colnames(Irving_comm)[colnames(Irving_comm) == "Cinnyris_jugularis"] <- "Nectarinia_jugularis"
+colnames(Irving_comm)[colnames(Irving_comm) == "Mixornis_gularis"] <- "Macronous_gularis"
+colnames(Irving_comm)[colnames(Irving_comm) == "Rubigula_flaviventris"] <- "Pycnonotus_melanicterus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Zanclostomus_javanicus"] <- "Phaenicophaeus_javanicus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Caloramphus_hayii"] <- "Calorhamphus_fuliginosus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Cyanoderma_rufifrons"] <- "Stachyris_rufifrons"
+colnames(Irving_comm)[colnames(Irving_comm) == "Cyornis_sumatrensis"] <- "Cyornis_tickelliae"
+colnames(Irving_comm)[colnames(Irving_comm) == "Ixidia_erythropthalmos"] <- "Pycnonotus_erythropthalmos"
+colnames(Irving_comm)[colnames(Irving_comm) == "Micropternus_brachyurus"] <- "Celeus_brachyurus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Pellorneum_tickelli"] <- "Trichastoma_tickelli"
+colnames(Irving_comm)[colnames(Irving_comm) == "Psilopogon_cyanotis"] <- "Megalaima_australis"
+colnames(Irving_comm)[colnames(Irving_comm) == "Terpsiphone_affinis"] <- "Terpsiphone_paradisi"
+colnames(Irving_comm)[colnames(Irving_comm) == "Psilopogon_chrysopogon"] <- "Megalaima_chrysopogon"
+colnames(Irving_comm)[colnames(Irving_comm) == "Kurochkinegramma_hypogrammica"] <- "Hypogramma_hypogrammicum"
+colnames(Irving_comm)[colnames(Irving_comm) == "Ixidia_cyaniventris"] <- "Pycnonotus_cyaniventris"
+colnames(Irving_comm)[colnames(Irving_comm) == "Rhyticeros_undulatus"] <- "Aceros_undulatus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Zosterops_auriventer"] <- "Zosterops_palpebrosus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Chrysocolaptes_guttacristatus"] <- "Chrysocolaptes_lucidus"
+colnames(Irving_comm)[colnames(Irving_comm) == "Hydrornis_irena"] <- "Pitta_guajana"
+colnames(Irving_comm)[colnames(Irving_comm) == "Psilopogon_mystacophanos"] <- "Megalaima_mystacophanos"
+setdiff(colnames(Irving_comm[2:73]), Irving_traits$species)
+
+Irving_matrix <- Irving_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits8 <- Irving_matrix %>%
+  left_join(Irving_traits, by = "species")
+
+pa_traits8$datasetID <- "Irving_2018"
+
+Irving_kipp <- pa_traits8 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Irving_kipp$datasetID <- "Irving_2018"
+Irving_kipp <- Irving_kipp[,c(4,1,2,3)]
+```
+
+## Luypaert et al. 2022
+```{r}
+Luypaert_comm <- comm_Luypaert2022
+colnames(Luypaert_comm)[2] <- "site"
+Luypaert_comm <- Luypaert_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Luypaert2022")
+Luypaert_traits <- read.csv("traits_Luypaert2022.csv")
+colnames(Luypaert_traits)[1] <- "species"
+colnames(Luypaert_traits)[2] <- "kipps.distance"
+
+colnames(Luypaert_comm)[2:77] <- gsub(" ", "_", colnames(Luypaert_comm)[2:77])
+setdiff(colnames(Luypaert_comm[2:77]), Luypaert_traits$species)
+
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Hylatomus_lineatus"] <- "Dryocopus_lineatus"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Pseudopipra_pipra"] <- "Pipra_pipra"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Epinecrophylla_gutturalis"] <- "Myrmotherula_gutturalis"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Nystactes_tamatia"] <- "Bucco_tamatia"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Certhiasomus_stictolaemus"] <- "Deconychura_stictolaema"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Pachysylvia_muscicapina"] <- "Hylophilus_muscicapinus"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Cercomacroides_laeta"] <- "Cercomacra_laeta"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Myrmoderus_ferrugineus"] <- "Myrmeciza_ferruginea"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Isleria_guttata"] <- "Myrmotherula_guttata"
+colnames(Luypaert_comm)[colnames(Luypaert_comm) == "Myrmelastes_leucostigma"] <- "Schistocichla_leucostigma"
+setdiff(colnames(Luypaert_comm[2:77]), Luypaert_traits$species)
+
+Luypaert_matrix <- Luypaert_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits9 <- Luypaert_matrix %>%
+  left_join(Luypaert_traits, by = "species")
+
+pa_traits9$datasetID <- "Luypaert_2022"
+
+Luypaert_kipp <- pa_traits9 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Luypaert_kipp$datasetID <- "Luypaert_2022"
+Luypaert_kipp <- Luypaert_kipp[,c(4,1,2,3)]
+```
+
+## Moore et al. 2008
+```{r}
+Moore_comm <- comm_Moore2008
+colnames(Moore_comm)[2] <- "site"
+Moore_comm <- Moore_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Moore2008")
+Moore_traits <- read.csv("traits_Moore2008.csv")
+colnames(Moore_traits)[1] <- "species"
+colnames(Moore_traits)[2] <- "kipps.distance"
+
+colnames(Moore_comm)[2:144] <- gsub(" ", "_", colnames(Moore_comm)[2:144])
+setdiff(colnames(Moore_comm[2:144]), Moore_traits$species)
+
+colnames(Moore_comm)[colnames(Moore_comm) == "Cercomacroides_tyrannina"] <- "Cercomacra_tyrannina"
+colnames(Moore_comm)[colnames(Moore_comm) == "Chlorestes_julie"] <- "Damophila_julie"
+colnames(Moore_comm)[colnames(Moore_comm) == "Chrysuronia_coeruleogularis"] <- "Lepidopyga_coeruleogularis"
+colnames(Moore_comm)[colnames(Moore_comm) == "Islerothraupis_luctuosa"] <- "Tachyphonus_luctuosus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Leptotila_cassinii"] <- "Leptotila_cassini"
+colnames(Moore_comm)[colnames(Moore_comm) == "Momotus_subrufescens"] <- "Momotus_momota"
+colnames(Moore_comm)[colnames(Moore_comm) == "Polyerata_amabilis"] <- "Amazilia_amabilis"
+colnames(Moore_comm)[colnames(Moore_comm) == "Tangara_palmarum"] <- "Thraupis_palmarum"
+colnames(Moore_comm)[colnames(Moore_comm) == "Ceratopipra_mentalis"] <- "Pipra_mentalis"
+colnames(Moore_comm)[colnames(Moore_comm) == "Pachysylvia_aurantiifrons"] <- "Hylophilus_aurantiifrons"
+colnames(Moore_comm)[colnames(Moore_comm) == "Pachysylvia_decurtata"] <- "Hylophilus_decurtatus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Philohydor_lictor"] <- "Pitangus_lictor"
+colnames(Moore_comm)[colnames(Moore_comm) == "Cacicus_flavicrissus"] <- "Cacicus_cela"
+colnames(Moore_comm)[colnames(Moore_comm) == "Cantorchilus_leucotis"] <- "Thryothorus_leucotis"
+colnames(Moore_comm)[colnames(Moore_comm) == "Cantorchilus_modestus"] <- "Thryothorus_modestus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Cantorchilus_nigricapillus"] <- "Thryothorus_nigricapillus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Poliocrania_exsul"] <- "Myrmeciza_exsul"
+colnames(Moore_comm)[colnames(Moore_comm) == "Rhynchocyclus_aequinoctialis"] <- "Rhynchocyclus_olivaceus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Schiffornis_veraepacis"] <- "Schiffornis_turdina"
+colnames(Moore_comm)[colnames(Moore_comm) == "Xenops_genibarbis"] <- "Xenops_minutus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Cyanoloxia_cyanoides"] <- "Cyanocompsa_cyanoides"
+colnames(Moore_comm)[colnames(Moore_comm) == "Gymnopithys_bicolor"] <- "Gymnopithys_leucaspis"
+colnames(Moore_comm)[colnames(Moore_comm) == "Hylophilus_viridiflavus"] <- "Hylophilus_flavipes"
+colnames(Moore_comm)[colnames(Moore_comm) == "Notharchus_subtectus"] <- "Notharchus_tectus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Tangara_episcopus"] <- "Thraupis_episcopus"
+colnames(Moore_comm)[colnames(Moore_comm) == "Pheugopedius_fasciatoventris"] <- "Thryothorus_fasciatoventris"
+colnames(Moore_comm)[colnames(Moore_comm) == "Sporophila_angolensis"] <- "Oryzoborus_angolensis"
+setdiff(colnames(Moore_comm[2:144]), Moore_traits$species)
+
+
+Moore_matrix <- Moore_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits10 <- Moore_matrix %>%
+  left_join(Moore_traits, by = "species")
+
+pa_traits10$datasetID <- "Moore_2008"
+
+Moore_kipp <- pa_traits10 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Moore_kipp$datasetID <- "Moore_2008"
+Moore_kipp <- Moore_kipp[,c(4,1,2,3)]
+```
+
+## Nasruddin-Roshidi et al. 2021
+```{r}
+Nasruddin_comm <- `comm_Nasruddin-Roshidi2021`
+colnames(Nasruddin_comm)[2] <- "site"
+Nasruddin_comm <- Nasruddin_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Nasruddin-Roshidi2021")
+Nasruddin_traits <- read.csv("traits_Nasruddin-Roshidi2021.csv")
+colnames(Nasruddin_traits)[1] <- "species"
+colnames(Nasruddin_traits)[2] <- "kipps.distance"
+
+colnames(Nasruddin_comm)[2:101] <- gsub(" ", "_", colnames(Nasruddin_comm)[2:101])
+setdiff(colnames(Nasruddin_comm[2:101]), Nasruddin_traits$species)
+
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Brachypodius_atriceps"] <- "Pycnonotus_atriceps"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Chalcoparia_singalensis"] <- "Anthreptes_singalensis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Chloropsis_moluccensis"] <- "Chloropsis_cochinchinensis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Cyanoderma_erythropterum"] <- "Stachyris_erythroptera"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Eurylaimus_harterti"] <- "Eurylaimus_javanicus"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Iole_charlottae"] <- "Iole_olivacea"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Ixidia_cyaniventris"] <- "Pycnonotus_cyaniventris"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Ixidia_erythropthalmos"] <- "Pycnonotus_erythropthalmos"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Kurochkinegramma_hypogrammica"] <- "Hypogramma_hypogrammicum"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Macronus_ptilosus"] <- "Macronous_ptilosus"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Mixornis_gularis"] <- "Macronous_gularis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Psilopogon_haemacephalus"] <- "Megalaima_haemacephala"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Caprimulgus_jotaka"] <- "Caprimulgus_indicus"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Cyornis_sumatrensis"] <- "Cyornis_tickelliae"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Arachnothera_modesta"] <- "Arachnothera_affinis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Euptilotus_eutilotus"] <- "Pycnonotus_eutilotus"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Pellorneum_bicolor"] <- "Trichastoma_bicolor"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Pellorneum_malaccense"] <- "Malacocincla_malaccensis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Pellorneum_rostratum"] <- "Trichastoma_rostratum"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Psilopogon_duvaucelii"] <- "Megalaima_australis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Aethopyga_temminckii"] <- "Aethopyga_mystacalis"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Chalcites_minutillus"] <- "Chrysococcyx_minutillus"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Terpsiphone_affinis"] <- "Terpsiphone_paradisi"
+colnames(Nasruddin_comm)[colnames(Nasruddin_comm) == "Zanclostomus_javanicus"] <- "Phaenicophaeus_javanicus"
+setdiff(colnames(Nasruddin_comm[2:101]), Nasruddin_traits$species)
+
+Nasruddin_matrix <- Nasruddin_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits11 <- Nasruddin_matrix %>%
+  left_join(Nasruddin_traits, by = "species")
+
+pa_traits11$datasetID <- "Nasruddin_Roshidi_2021"
+
+Nasruddin_kipp <- pa_traits11 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Nasruddin_kipp$datasetID <- "Nasruddin_Roshidi_2021"
+Nasruddin_kipp <- Nasruddin_kipp[,c(4,1,2,3)]
+```
+
+## Wang et al. 2012
+```{r}
+Wang_comm <- comm_Wang2012
+colnames(Wang_comm)[2] <- "site"
+Wang_comm <- Wang_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Wang2012")
+Wang_traits <- read.csv("traits_Wang2012.csv")
+colnames(Wang_traits)[1] <- "species"
+colnames(Wang_traits)[2] <- "kipps.distance"
+
+colnames(Wang_comm)[2:113] <- gsub(" ", "_", colnames(Wang_comm)[2:113])
+setdiff(colnames(Wang_comm[2:113]), Wang_traits$species)
+
+colnames(Wang_comm)[colnames(Wang_comm) == "Chloris_sinica"] <- "Carduelis_sinica"
+colnames(Wang_comm)[colnames(Wang_comm) == "Cyanoderma_ruficeps"] <- "Stachyris_ruficeps"
+colnames(Wang_comm)[colnames(Wang_comm) == "Emberiza_lathami"] <- "Melophus_lathami"
+colnames(Wang_comm)[colnames(Wang_comm) == "Gracupica_nigricollis"] <- "Sturnus_nigricollis"
+colnames(Wang_comm)[colnames(Wang_comm) == "Horornis_canturians"] <- "Cettia_diphone"
+colnames(Wang_comm)[colnames(Wang_comm) == "Horornis_fortipes"] <- "Cettia_fortipes"
+colnames(Wang_comm)[colnames(Wang_comm) == "Ianthocincla_cineracea"] <- "Garrulax_cineraceus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Ixos_mcclellandii"] <- "Hypsipetes_mcclellandii"
+colnames(Wang_comm)[colnames(Wang_comm) == "Pardaliparus_venustulus"] <- "Parus_venustulus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Passer_cinnamomeus"] <- "Passer_rutilans"
+colnames(Wang_comm)[colnames(Wang_comm) == "Phoenicurus_fuliginosus"] <- "Rhyacornis_fuliginosa"
+colnames(Wang_comm)[colnames(Wang_comm) == "Phylloscopus_castaniceps"] <- "Seicercus_castaniceps"
+colnames(Wang_comm)[colnames(Wang_comm) == "Picoides_canicapillus"] <- "Dendrocopos_canicapillus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Pterorhinus_perspicillatus"] <- "Garrulax_perspicillatus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Pterorhinus_sannio"] <- "Garrulax_sannio"
+colnames(Wang_comm)[colnames(Wang_comm) == "Spilopelia_chinensis"] <- "Stigmatopelia_chinensis"
+colnames(Wang_comm)[colnames(Wang_comm) == "Spinus_spinus"] <- "Carduelis_spinus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Spodiopsar_cineraceus"] <- "Sturnus_cineraceus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Spodiopsar_sericeus"] <- "Sturnus_sericeus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Suthora_webbiana"] <- "Paradoxornis_webbianus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Urocissa_erythroryncha"] <- "Urocissa_erythrorhyncha"
+colnames(Wang_comm)[colnames(Wang_comm) == "Zosterops_simplex"] <- "Zosterops_japonicus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Locustella_luteoventris"] <- "Bradypterus_luteoventris"
+colnames(Wang_comm)[colnames(Wang_comm) == "Pterorhinus_pectoralis"] <- "Garrulax_pectoralis"
+colnames(Wang_comm)[colnames(Wang_comm) == "Caprimulgus_jotaka"] <- "Caprimulgus_indicus"
+colnames(Wang_comm)[colnames(Wang_comm) == "Psilopogon_virens"] <- "Megalaima_virens"
+colnames(Wang_comm)[colnames(Wang_comm) == "Staphida_castaniceps"] <- "Yuhina_castaniceps"
+colnames(Wang_comm)[colnames(Wang_comm) == "Hierococcyx_sparverioides"] <- "Cuculus_sparverioides"
+colnames(Wang_comm)[colnames(Wang_comm) == "Erythrogenys_erythrogenys"] <- "Pomatorhinus_erythrogenys"
+setdiff(colnames(Wang_comm[2:113]), Wang_traits$species)
+
+Wang_matrix <- Wang_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits12 <- Wang_matrix %>%
+  left_join(Wang_traits, by = "species")
+
+pa_traits12$datasetID <- "Wang_2012"
+
+Wang_kipp <- pa_traits12 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Wang_kipp$datasetID <- "Wang_2012"
+Wang_kipp <- Wang_kipp[,c(4,1,2,3)]
+```
+
+## Yong et al. 2011
+```{r}
+Yong_comm <- comm_Yong2011
+colnames(Yong_comm)[2] <- "site"
+Yong_comm <- Yong_comm[,-1]
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Data/Repo_AS.Bueno/Yong2011")
+Yong_traits <- read.csv("traits_Yong2011.csv")
+colnames(Yong_traits)[1] <- "species"
+colnames(Yong_traits)[2] <- "kipps.distance"
+
+colnames(Yong_comm)[2:76] <- gsub(" ", "_", colnames(Yong_comm)[2:76])
+setdiff(colnames(Yong_comm[2:76]), Yong_traits$species)
+
+colnames(Yong_comm)[colnames(Yong_comm) == "Chalcoparia_singalensis"] <- "Anthreptes_singalensis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Chloropsis_moluccensis"] <- "Chloropsis_cochinchinensis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Cyanoderma_erythropterum"] <- "Stachyris_erythroptera"
+colnames(Yong_comm)[colnames(Yong_comm) == "Cyornis_sumatrensis"] <- "Cyornis_tickelliae"
+colnames(Yong_comm)[colnames(Yong_comm) == "Cyornis_umbratilis"] <- "Rhinomyias_umbratilis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Iole_charlottae"] <- "Iole_olivacea"
+colnames(Yong_comm)[colnames(Yong_comm) == "Ixidia_erythropthalmos"] <- "Pycnonotus_erythropthalmos"
+colnames(Yong_comm)[colnames(Yong_comm) == "Kurochkinegramma_hypogrammica"] <- "Hypogramma_hypogrammicum"
+colnames(Yong_comm)[colnames(Yong_comm) == "Mixornis_gularis"] <- "Macronous_gularis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Pellorneum_malaccense"] <- "Malacocincla_malaccensis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Psilopogon_duvaucelii"] <- "Megalaima_australis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Ramphiculus_jambu"] <- "Ptilinopus_jambu"
+colnames(Yong_comm)[colnames(Yong_comm) == "Terpsiphone_affinis"] <- "Terpsiphone_paradisi"
+colnames(Yong_comm)[colnames(Yong_comm) == "Zanclostomus_javanicus"] <- "Phaenicophaeus_javanicus"
+colnames(Yong_comm)[colnames(Yong_comm) == "Alophoixus_tephrogenys"] <- "Alophoixus_bres"
+colnames(Yong_comm)[colnames(Yong_comm) == "Ixidia_cyaniventris"] <- "Pycnonotus_cyaniventris"
+colnames(Yong_comm)[colnames(Yong_comm) == "Leptocoma_brasiliana"] <- "Nectarinia_sperata"
+colnames(Yong_comm)[colnames(Yong_comm) == "Macronus_ptilosus"] <- "Macronous_ptilosus"
+colnames(Yong_comm)[colnames(Yong_comm) == "Rhabdotorrhinus_corrugatus"] <- "Aceros_corrugatus"
+colnames(Yong_comm)[colnames(Yong_comm) == "Rhinortha_chlorophaea"] <- "Phaenicophaeus_chlorophaeus"
+colnames(Yong_comm)[colnames(Yong_comm) == "Brachypodius_atriceps"] <- "Pycnonotus_atriceps"
+colnames(Yong_comm)[colnames(Yong_comm) == "Hemixos_cinereus"] <- "Hemixos_flavala"
+colnames(Yong_comm)[colnames(Yong_comm) == "Meiglyptes_grammithorax"] <- "Meiglyptes_tristis"
+colnames(Yong_comm)[colnames(Yong_comm) == "Pellorneum_rostratum"] <- "Trichastoma_rostratum"
+colnames(Yong_comm)[colnames(Yong_comm) == "Zosterops_auriventer"] <- "Zosterops_palpebrosus"
+setdiff(colnames(Yong_comm[2:76]), Yong_traits$species)
+
+Yong_matrix <- Yong_comm %>%
+  pivot_longer(
+    cols = -site,
+    names_to = "species",
+    values_to = "Abundance"
+  ) %>%
+  filter(Abundance > 0)
+
+pa_traits13 <- Yong_matrix %>%
+  left_join(Yong_traits, by = "species")
+
+pa_traits13$datasetID <- "Yong_2011"
+
+Yong_kipp <- pa_traits13 %>%
+  group_by(site) %>%
+  summarise(
+    MeanKipp = mean(kipps.distance, na.rm = TRUE),
+    n_species = n()
+  )
+Yong_kipp$datasetID <- "Yong_2011"
+Yong_kipp <- Yong_kipp[,c(4,1,2,3)]
+```
+
+## Combining the results of all studies
+```{r}
+sp_islands_kipp <- bind_rows(pa_traits, pa_traits2, pa_traits3,
+                             pa_traits4, pa_traits5, pa_traits6,
+                             pa_traits7, pa_traits8, pa_traits9,
+                             pa_traits10, pa_traits11, pa_traits12,
+                             pa_traits13)
+sp_islands_kipp <- sp_islands_kipp[,c(6,1,2,5)]
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+write.csv(sp_islands_kipp, "kipp_islands_studies.csv")
+
+mean_islands_kipp <- bind_rows(Amarante_kipp, Aurelio_kipp, Bueno18_kipp,
+                               Bueno20_kipp, Claessens_kipp, Feeley_kipp,
+                               Henriques_kipp, Irving_kipp, Luypaert_kipp,
+                               Moore_kipp, Nasruddin_kipp, Wang_kipp,
+                               Yong_kipp)
+write.csv(mean_islands_kipp, "mean_kipp_islands_studies.csv")
+```

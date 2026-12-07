@@ -1,0 +1,196 @@
+# Island-level models: functional structure
+
+This chapter first describes the mean Kipp's distance of the bird communities of each study and then tests the relationship between island area and the functional sesMPD and sesMNTD, using the same type of mixed models as in the previous chapter (null model *vs* log area, with study as random effect).
+
+::: {.callout-note}
+## Required from previous chapters
+`data1` and `mean_kipp` (chapter *Island-level models: phylogenetic structure*) and the files `sesfmpd_general.csv` and `sesfmntd_general.csv` (chapter *Functional structure*).
+:::
+
+## Loading packages
+```{r}
+library(dplyr)
+library(lme4)
+library(lmerTest)
+library(MuMIn)
+library(interactions)
+library(jtools)
+library(ggplot2)
+library(ggpubr)
+library(patchwork)
+```
+
+## Mean Kipp's distance of the bird communities
+
+Rain cloud plot of the mean Kipp's distance of the islands of each study.
+
+```{r}
+kipp_boxplot <-
+  ggplot(mean_kipp[order(mean_kipp$MeanKipp),],
+         aes(x = datasetID, y = MeanKipp)) +
+  scale_x_discrete(
+    labels = c(
+      "Amarante_2026" = "Amarante et al. 2026",
+      "Aurelio_2016"  = "Aurélio-Silva et al. 2016",
+      "Bueno_2018" = "Bueno et al. 2018",
+      "Bueno_2020" = "Bueno & Peres 2020",
+      "Claessens_2002" = "Claessens 2002",
+      "Feeley_2003" = "Feeley 2003",
+      "Henriques_2021" = "Henriques et al. 2021",
+      "Irving_2018" = "Irving et al. 2018",
+      "Luypaert_2022" = "Luypaert et al. 2022",
+      "Moore_2008" = "Moore et al. 2008",
+      "Nasruddin_Roshidi_2021" = "Nasruddin-Roshidi et al. 2021",
+      "Wang_2012" = "Wang et al. 2012",
+      "Yong_2011" = "Yong et al. 2011")) +
+  scale_y_continuous(limits = c(NA, 60), breaks = seq(10,60,10))+
+   geom_point(
+    shape = 21,
+    fill = "#fe9929",
+    colour = "#fe9929",
+    stroke = 0.4,
+    alpha = 0.4,
+    size = 2.5) +
+  geom_boxplot(
+    width = 0.6,
+    outlier.shape = NA,
+    alpha = 0
+  ) +
+  coord_flip() +
+  theme_pubr() +
+  theme(
+    panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+    axis.text = element_text(size = 10),
+    axis.line = element_line(linewidth = 1/3),
+    axis.ticks = element_line(linewidth = 1/3),
+    plot.title = element_text(hjust = 0.5)
+  )+
+  labs(title = "", x = NULL, y = "Mean Kipp's distance of \nbird communities") +
+  theme(legend.position = "right")
+
+kipp_boxplot
+```
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+ggsave(
+  plot = kipp_boxplot,
+  filename = "MeanKipp_raincloud.png", dpi = 900,
+  width = 16, height = 12, units = 'cm')
+```
+
+## Joining the functional metrics
+
+```{r}
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+sesfmpd <- read.csv("sesfmpd_general.csv")
+sesfmntd <- read.csv("sesfmntd_general.csv")
+
+data1 <- data1 %>%
+  left_join(sesfmpd, by = c("datasetID", "site")) %>%
+  left_join(sesfmntd, by = c("datasetID", "site"))
+```
+
+## Functional sesMPD
+
+```{r}
+m0 <- lmer(sesFMPD ~ 1 + (1|datasetID),
+           REML = FALSE, data = data1)
+
+m1 <- lmer(sesFMPD ~ log_area + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+model_selection <- model.sel(m0, m1)
+model_selection
+
+summary(m0)
+summary(m1)
+
+min(data1$sesFMPD)
+max(data1$sesFMPD)
+mean(data1$sesFMPD)
+sd(data1$sesFMPD)
+```
+
+### Plot
+
+```{r}
+plot_fsesMPD_area <-
+  effect_plot(m1, pred = log_area,
+              interval = TRUE, int.type = "confidence", int.width = 0.95,
+              plot.points = TRUE, point.size = 2, point.alpha = 0.2,
+              fill = "#525252",
+              colour = "#000000", ) +
+  labs(x = "Island area (ha)", y = "Functional sesMPD") +
+  scale_y_continuous(limits = c(-4, 4),
+    breaks = seq(-4, 4, by = 1),
+    expand = c(0, 0)) +
+  geom_hline(yintercept = c(-1.96, 1.96), linetype = "dashed", linewidth = 1/3) +
+  scale_x_continuous(breaks = log10(c(1, 10, 100, 1000)),
+                     labels = c("1", "10", "100", "1000"),
+                     expand = c(0, 0)) +
+  theme_pubr() +
+  theme(panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+        axis.line = element_line(linewidth = 1/3),
+        axis.ticks = element_line(linewidth = 1/3))
+plot_fsesMPD_area
+```
+
+## Functional sesMNTD
+
+```{r}
+m0 <- lmer(sesFMNTD ~ 1 + (1|datasetID),
+           REML = FALSE, data = data1)
+
+m1 <- lmer(sesFMNTD ~ log_area + (1 + log_area|datasetID),
+           REML = FALSE, data = data1)
+
+model_selection <- model.sel(m0, m1)
+model_selection
+
+summary(m1)
+
+min(data1$sesFMNTD)
+max(data1$sesFMNTD)
+mean(data1$sesFMNTD)
+sd(data1$sesFMNTD)
+```
+
+### Plot
+
+```{r}
+plot_fsesMNTD_area <-
+  effect_plot(m1, pred = log_area,
+              interval = TRUE, int.type = "confidence", int.width = 0.95,
+              plot.points = TRUE, point.size = 2, point.alpha = 0.2,
+              fill = "#525252",
+              colour = "#000000", ) +
+  labs(x = "Island area (ha)", y = "Functional sesMNTD") +
+  scale_y_continuous(limits = c(-4, 4),
+    breaks = seq(-4, 4, by = 1),
+    expand = c(0, 0)) +
+  geom_hline(yintercept = c(-1.96, 1.96), linetype = "dashed", linewidth = 1/3) +
+  scale_x_continuous(breaks = log10(c(1, 10, 100, 1000)),
+                     labels = c("1", "10", "100", "1000"),
+                     expand = c(0, 0)) +
+  theme_pubr() +
+  theme(panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+        axis.line = element_line(linewidth = 1/3),
+        axis.ticks = element_line(linewidth = 1/3))
+
+plot_fsesMNTD_area
+```
+
+## Combined panel
+
+```{r}
+painel <- (plot_fsesMPD_area | plot_fsesMNTD_area) +
+  plot_annotation(tag_levels = "a") &
+  theme(plot.tag = element_text(face = "bold", size = 12))
+
+painel
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+ggsave("painel_fses_area.png", plot = painel,
+       width = 18, height = 8, units = "cm", dpi = 300)
+```

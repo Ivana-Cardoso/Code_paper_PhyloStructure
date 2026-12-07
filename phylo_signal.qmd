@@ -1,0 +1,372 @@
+# Phylogenetic signal of Kipp's distance
+
+This chapter tests whether Kipp's distance shows phylogenetic signal in each study, using Blomberg's K and Pagel's λ. Both metrics are calculated on a random sample of 100 of the 1000 VertLife trees of each study, to account for phylogenetic uncertainty. Before that, species names in the trait tables are checked against the tip labels of the trees.
+
+::: {.callout-note}
+## Required from previous chapters
+The file `kipp_islands_studies.csv` (chapter *Flight capacity*) and the `kipp_boxplot` object (chapter *Island-level models: functional structure*), used in the last figure.
+:::
+
+## Loading packages
+```{r}
+library(dplyr)
+library(ape)
+library(picante)
+library(phytools)
+library(ggplot2)
+library(ggpubr)
+library(patchwork)
+```
+
+## Data and trees
+
+```{r}
+dir_trees <- "C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Manuscrito_GEB/submissao_GEB/data/phylo_trees"
+arq_dados <- "kipp_islands_studies.csv"
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+dados <- read.csv(arq_dados, stringsAsFactors = FALSE)
+
+spp_estudo <- dados %>%
+  mutate(species = trimws(species)) %>%
+  distinct(datasetID, species)
+```
+
+## Checking species names against the trees
+
+```{r}
+# read trees
+ler_arvores <- function(id) {
+  pasta <- file.path(dir_trees, id)
+  zips  <- list.files(pasta, pattern = "\\.zip$", full.names = TRUE, recursive = TRUE)
+  if (length(zips) == 0) stop("Nenhum .zip encontrado em: ", pasta)
+
+  tmp <- file.path(tempdir(), id)
+  dir.create(tmp, showWarnings = FALSE, recursive = TRUE)
+  unzip(zips[1], exdir = tmp)
+
+  arq <- list.files(tmp, pattern = "\\.(tre|tree|trees|nex|nexus)$",
+                    full.names = TRUE, recursive = TRUE, ignore.case = TRUE)
+  if (length(arq) == 0) stop("Nenhum arquivo de árvore dentro do zip de ", id)
+
+  trs <- if (grepl("\\.(nex|nexus)$", arq[1], ignore.case = TRUE)) read.nexus(arq[1]) else read.tree(arq[1])
+  if (inherits(trs, "phylo")) trs <- c(trs)
+  trs
+}
+
+# checking if the species name are the same on the trees and on the table
+sugerir <- function(sp, candidatos, max_dist = 3) {
+  if (length(candidatos) == 0) return(NA_character_)
+  d <- adist(sp, candidatos, ignore.case = TRUE)[1, ]
+  if (min(d) <= max_dist) candidatos[which.min(d)] else NA_character_
+}
+
+ids <- unique(spp_estudo$datasetID)
+resumo <- list()
+nao_batem <- list()
+
+for (id in ids) {
+  sp_tab <- spp_estudo$species[spp_estudo$datasetID == id]
+
+  trs <- tryCatch(ler_arvores(id), error = function(e) { message("ERRO em ", id, ": ", e$message); NULL })
+  if (is.null(trs)) next
+
+  tips <- trs[[1]]$tip.label
+
+  # as árvores da amostra têm as mesmas pontas?
+  mesmas_pontas <- setequal(tips, trs[[length(trs)]]$tip.label)
+
+  faltam_na_arvore <- setdiff(sp_tab, tips)   # estão na tabela, NÃO estão na árvore
+  sobram_na_arvore <- setdiff(tips, sp_tab)   # estão na árvore, NÃO estão na tabela
+
+  resumo[[id]] <- data.frame(
+    datasetID           = id,
+    n_arvores           = length(trs),
+    pontas_iguais_entre_arvores = mesmas_pontas,
+    n_spp_tabela        = length(sp_tab),
+    n_tips_arvore       = length(tips),
+    n_batem             = length(intersect(sp_tab, tips)),
+    n_faltam_na_arvore  = length(faltam_na_arvore)
+  )
+
+  if (length(faltam_na_arvore) > 0) {
+    nao_batem[[id]] <- data.frame(
+      datasetID        = id,
+      especie_tabela   = faltam_na_arvore,
+      sugestao_arvore  = sapply(faltam_na_arvore, sugerir, candidatos = sobram_na_arvore),
+      row.names = NULL
+    )
+  }
+}
+
+resumo <- do.call(rbind, resumo)
+cat("\n===== SUMMARY BY STUDY =====\n")
+print(resumo, row.names = FALSE)
+
+cat("\n===== SPECIES ON THE TABLE THAT ARE NOT ON THE TREE =====\n")
+if (length(nao_batem) == 0) {
+  cat("All names match in all studies.\n")
+} else {
+  nao_batem <- do.call(rbind, nao_batem)
+  print(nao_batem, row.names = FALSE)
+  write.csv(nao_batem, "nomes_que_nao_batem.csv", row.names = FALSE)
+}
+```
+
+## Blomberg's K and Pagel's λ
+
+```{r}
+n_arvores <- 100 #number of trees
+nsim      <- 999   #randomizations for p-value of K
+set.seed(13)
+
+# Trait: one Kipp value for each species by study
+traco_sp <- dados %>%
+  mutate(species = gsub(" ", "_", trimws(species))) %>%
+  group_by(datasetID, species) %>%
+  summarise(kipp = mean(kipps.distance), .groups = "drop")
+
+# Function to read trees in the zip of each study
+ler_arvores <- function(id) {
+  pasta <- file.path(dir_trees, id)
+  zips  <- list.files(pasta, pattern = "\\.zip$", full.names = TRUE, recursive = TRUE)
+  if (length(zips) == 0) stop("Nenhum .zip encontrado em: ", pasta)
+
+  tmp <- file.path(tempdir(), id)
+  dir.create(tmp, showWarnings = FALSE, recursive = TRUE)
+  unzip(zips[1], exdir = tmp)
+
+  arq <- list.files(tmp, pattern = "\\.(tre|tree|trees|nex|nexus)$",
+                    full.names = TRUE, recursive = TRUE, ignore.case = TRUE)
+  if (length(arq) == 0) stop("Nenhum arquivo de árvore dentro do zip de ", id)
+
+  trs <- if (grepl("\\.(nex|nexus)$", arq[1], ignore.case = TRUE)) {
+    read.nexus(arq[1])
+  } else {
+    read.tree(arq[1])
+  }
+  if (inherits(trs, "phylo")) trs <- c(trs)     # árvore única -> multiPhylo
+  trs
+}
+```
+
+### Signal in one tree
+
+```{r}
+# Function: signal in ONE tree
+sinal_uma_arvore <- function(tr, kip) {
+  comum <- intersect(names(kip), tr$tip.label)
+  tr    <- keep.tip(tr, comum)
+  x     <- kip[tr$tip.label]                    # mesma ordem da árvore
+
+  ps <- phylosignal(x, tr, reps = nsim)                                # picante
+  k  <- phylosig(tr, x, method = "K",      test = TRUE, nsim = nsim)   # phytools
+  l  <- phylosig(tr, x, method = "lambda", test = TRUE)
+
+  data.frame(n_comum = length(comum),
+             K = ps$K, PIC_P = ps$PIC.variance.P,
+             K_P = k$P,
+             lambda = l$lambda, lambda_P = l$P)
+}
+```
+
+### Loop over studies
+
+```{r}
+# Loop by study
+ids <- unique(traco_sp$datasetID)
+
+por_arvore <- lapply(ids, function(id) {
+  message("Estudo: ", id)
+  d   <- traco_sp[traco_sp$datasetID == id, ]
+  kip <- setNames(d$kipp, d$species)
+
+  trs <- ler_arvores(id)
+  if (length(trs) > n_arvores) trs <- sample(trs, n_arvores)
+
+  res <- lapply(seq_along(trs), function(i) {
+    out <- tryCatch(sinal_uma_arvore(trs[[i]], kip),
+                    error = function(e) NULL)
+    if (!is.null(out)) cbind(datasetID = id, arvore = i, n_traco = length(kip), out)
+  })
+  do.call(rbind, res)
+})
+por_arvore <- do.call(rbind, por_arvore)
+```
+
+### Summary by study
+
+```{r}
+# Summary by study
+tab_sinal <- por_arvore %>%
+  group_by(datasetID) %>%
+  summarise(
+    n_arvores      = n(),
+    n_especies     = first(n_traco),
+    n_na_arvore    = first(n_comum),
+    K_mediano      = median(K),
+    K_mean = mean(K),
+    K_sd = sd(K),
+    K_p_mediano    = median(K_P),
+    K_prop_sig     = mean(K_P < 0.05),
+    lambda_mediano = median(lambda),
+    lambda_mean = mean(lambda),
+    lambda_sd = sd(lambda),
+    lambda_p_med   = median(lambda_P),
+    lambda_prop_sig = mean(lambda_P < 0.05),
+    .groups = "drop"
+  )
+
+print(as.data.frame(tab_sinal), digits = 3)
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+write.csv(por_arvore, "sinal_por_arvore.csv",  row.names = FALSE)
+write.csv(tab_sinal,  "sinal_por_estudo.csv", row.names = FALSE)
+```
+
+### Description of the columns
+
+| Column | Description |
+|---|---|
+| `datasetID` | Study name (reservoir). |
+| `n_arvores` | Number of trees used, sampled from the 1000 VertLife trees (here, 100). |
+| `n_especies` | Number of species from the study in the data table, each with one Kipp value. |
+| `n_na_arvore` | How many of those species were found among the tree tips. Should equal `n_especies`. |
+| `K_mediano` | Blomberg's K: median of the K values calculated across the 100 trees. |
+| `K_p_mediano` | Median of the K p-values across the 100 trees. The p-value tests whether the signal is greater than expected by chance. |
+| `K_prop_sig` | Proportion of the 100 trees in which K was significant (p < 0.05). For example, 0.96 means 96 of the 100 trees. |
+| `lambda_mediano` | Pagel's λ: median of the λ values across the 100 trees. |
+| `lambda_p_med` | Median of the λ p-values (likelihood ratio test against λ = 0). A value of 0 is just rounding; read it as p < 0.001. |
+| `lambda_prop_sig` | Proportion of the 100 trees in which λ was significant. |
+
+## Figures
+
+```{r}
+# order the studies by alphabetical order
+ord <- tab_sinal %>% arrange(datasetID) %>% pull(datasetID)
+
+dados_plot <- por_arvore %>%
+  left_join(tab_sinal %>% select(datasetID, K_prop_sig, lambda_prop_sig, n_especies),
+            by = "datasetID") %>%
+  mutate(datasetID = factor(datasetID, levels = ord))
+```
+
+### Blomberg's K
+
+```{r}
+plot_K <-
+  ggplot(dados_plot, aes(x = K, y = datasetID, fill = K_prop_sig)) +
+  scale_y_discrete(labels = c(
+      "Amarante_2026" = "Amarante et al. 2026",
+      "Aurelio_2016"  = "Aurélio-Silva et al. 2016",
+      "Bueno_2018" = "Bueno et al. 2018",
+      "Bueno_2020" = "Bueno & Peres 2020",
+      "Claessens_2002" = "Claessens 2002",
+      "Feeley_2003" = "Feeley 2003",
+      "Henriques_2021" = "Henriques et al. 2021",
+      "Irving_2018" = "Irving et al. 2018",
+      "Luypaert_2022" = "Luypaert et al. 2022",
+      "Moore_2008" = "Moore et al. 2008",
+      "Nasruddin_Roshidi_2021" = "Nasruddin-Roshidi et al. 2021",
+      "Wang_2012" = "Wang et al. 2012",
+      "Yong_2011" = "Yong et al. 2011")) +
+  geom_vline(xintercept = 1, linetype = "dashed", linewidth = 1/3) +
+  geom_boxplot(width = 0.6, outlier.size = 0.5, linewidth = 0.3) +
+  #geom_point(shape = 21, fill = "#525252",
+  #           colour = "#525252",  stroke = 0.4,
+  #           alpha = 0.2, size = 2.5) +
+  scale_fill_gradient(low = "white", high = "#fe9929",
+                      limits = c(0, 1), name = "Prop. of trees\nwith significant K (p<0,05)") +
+  labs(x = "Blomberg's K", y = NULL) +
+  theme_pubr() +
+  theme(
+    panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+    axis.text = element_text(size = 10),
+    axis.line = element_line(linewidth = 1/3),
+    axis.ticks = element_line(linewidth = 1/3),
+    axis.title.x = element_text(size=11),
+    plot.title = element_text(hjust = 0.5))+
+  theme(legend.position = "right")
+plot_K
+```
+
+### Pagel's λ
+
+```{r}
+plot_lambda <-
+  ggplot(dados_plot, aes(x = lambda, y = datasetID, fill = lambda_prop_sig)) +
+  geom_vline(xintercept = c(0, 1), linetype = "dashed", linewidth = 1/3) +
+  scale_y_discrete(labels = c(
+    "Amarante_2026" = "Amarante et al. 2026",
+    "Aurelio_2016"  = "Aurélio-Silva et al. 2016",
+    "Bueno_2018" = "Bueno et al. 2018",
+    "Bueno_2020" = "Bueno & Peres 2020",
+    "Claessens_2002" = "Claessens 2002",
+    "Feeley_2003" = "Feeley 2003",
+    "Henriques_2021" = "Henriques et al. 2021",
+    "Irving_2018" = "Irving et al. 2018",
+    "Luypaert_2022" = "Luypaert et al. 2022",
+    "Moore_2008" = "Moore et al. 2008",
+    "Nasruddin_Roshidi_2021" = "Nasruddin-Roshidi et al. 2021",
+    "Wang_2012" = "Wang et al. 2012",
+    "Yong_2011" = "Yong et al. 2011")) +
+    geom_boxplot(width = 0.6, outlier.size = 0.5, linewidth = 0.3) +
+  scale_fill_gradient(low = "white", high = "#fe9929",
+                      limits = c(0, 1), name = "Prop. of trees\nwith significant λ (p<0,05)") +
+  labs(x = "Pagel's λ", y = NULL) +
+  theme_pubr() +
+  theme(
+    panel.border = element_rect(colour = "black", fill = NA, linewidth = 1/3),
+    axis.text = element_text(size = 10),
+    axis.line = element_line(linewidth = 1/3),
+    axis.ticks = element_line(linewidth = 1/3),
+    axis.title.x = element_text(size=11),
+    #axis.text.y = element_blank(),
+    plot.title = element_text(hjust = 0.5))+
+  theme(legend.position = "right")
+plot_lambda
+```
+
+### Panel of K and λ
+
+```{r}
+painel_phylo_sign <- (plot_K | plot_lambda) +
+  plot_annotation(tag_levels = "a") &
+  theme(plot.tag = element_text(face = "bold", size = 12),
+        legend.position = "bottom",
+        legend.title = element_text(size = 5),
+        legend.text = element_text(size = 5),
+        legend.key.height = unit(0.25, "cm"),
+        legend.key.width = unit(0.8, "cm"),
+        legend.margin = margin(0, 0, 0, 0),
+        legend.box.margin = margin(-5, 0, 0, 0)) &
+  guides(fill = guide_colourbar(title.position = "top", title.hjust = 0.5))
+painel_phylo_sign
+```
+
+### Panel of Kipp's distance and K
+
+```{r}
+painel_phylo_sign2 <- (kipp_boxplot |
+                         plot_K + theme(
+                           axis.title.y = element_blank(),
+                           axis.text.y = element_blank(),
+                           axis.ticks.y = element_blank()
+                         )) +
+  plot_annotation(tag_levels = "a") &
+  theme(plot.tag = element_text(face = "bold", size = 12),
+        legend.position = "bottom",
+        legend.title = element_text(size = 5),
+        legend.text = element_text(size = 5),
+        legend.key.height = unit(0.25, "cm"),
+        legend.key.width = unit(0.8, "cm"),
+        legend.margin = margin(0, 0, 0, 0),
+        legend.box.margin = margin(-5, 0, 0, 0)) &
+  guides(fill = guide_colourbar(title.position = "top", title.hjust = 0.5))
+
+painel_phylo_sign2
+
+
+setwd("C:/Users/ivana/OneDrive/PhD_INPA/1.Diversity_question/Analises")
+ggsave("painel_kipp_Kphylosign.png", plot = painel_phylo_sign2,
+       width = 18, height = 10, units = "cm", dpi = 300)
+```
